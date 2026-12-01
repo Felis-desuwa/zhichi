@@ -1,0 +1,16 @@
+{
+  "server": "wss://your.domain.example/ws",
+  "token": "填 VPS 上 /etc/zhichi/server.json 里的 token",
+  "device_id": "运行 zhichi-host -init 自动生成",
+  "name": "我的电脑",
+  "key": "运行 zhichi-host -set-password 自动写入",
+  "ffmpeg": "ffmpeg",
+  "encoder": "auto",
+  "source": "desktop",
+  "output": 0,
+  "fps": 60,
+  "bitrate_kbps": 15000,
+  "gop_seconds": 2,
+  "nvenc_preset": "p4",
+  "inject": true
+}

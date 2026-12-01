@@ -1,0 +1,78 @@
+// Package proto 定义信令消息和端到端认证，服务器、被控端、测试工具共用。
+//
+// 连接流程（服务器只转发，看不到设备密码，也伪造不了任何一端）：
+//
+//	viewer → server  connect{id, mode}
+//	server → viewer  session{sid, ice}          server → host connect{sid, mode, ice}
+//	host   → viewer  challenge{sid, nonce}
+//	viewer → host    auth{sid, proof}           proof = Sign(key, "auth", sid, nonce)
+//	host   → viewer  offer{sid, sdp, mac}       mac   = Sign(key, "offer", sid, nonce, fingerprint)
+//	viewer → host    answer{sid, sdp, mac}      mac   = Sign(key, "answer", sid, nonce, fingerprint)
+//	两边互发 cand{sid, cand}，任一方 bye{sid} 结束
+package proto
+
+import "encoding/json"
+
+const Version = 1
+
+// 消息类型
+const (
+	THello     = "hello"
+	TWelcome   = "welcome"
+	TError     = "error"
+	TDevices   = "devices"
+	TConnect   = "connect"
+	TSession   = "session"
+	TChallenge = "challenge"
+	TAuth      = "auth"
+	TOffer     = "offer"
+	TAnswer    = "answer"
+	TCand      = "cand"
+	TDeny      = "deny"
+	TBye       = "bye"
+)
+
+// 角色
+const (
+	RoleHost   = "host"
+	RoleViewer = "viewer"
+)
+
+// 线路模式
+const (
+	ModeAuto  = "auto"  // 先直连，失败走中转
+	ModeRelay = "relay" // 始终经 VPS 中转
+	ModeLAN   = "lan"   // 仅局域网
+)
+
+// Msg 是所有信令消息共用的信封，按 T 区分类型，未用到的字段省略。
+type Msg struct {
+	T       string          `json:"t"`
+	Ver     int             `json:"ver,omitempty"`
+	Role    string          `json:"role,omitempty"`
+	Token   string          `json:"token,omitempty"`
+	ID      string          `json:"id,omitempty"`
+	Name    string          `json:"name,omitempty"`
+	SID     string          `json:"sid,omitempty"`
+	Mode    string          `json:"mode,omitempty"`
+	Nonce   string          `json:"nonce,omitempty"`
+	Proof   string          `json:"proof,omitempty"`
+	SDP     string          `json:"sdp,omitempty"`
+	MAC     string          `json:"mac,omitempty"`
+	Cand    json.RawMessage `json:"cand,omitempty"`
+	ICE     []ICEServer     `json:"ice,omitempty"`
+	Devices []Device        `json:"devices,omitempty"`
+	Err     string          `json:"err,omitempty"`
+}
+
+type ICEServer struct {
+	URLs       []string `json:"urls"`
+	Username   string   `json:"username,omitempty"`
+	Credential string   `json:"credential,omitempty"`
+}
+
+type Device struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Online bool   `json:"online"`
+}

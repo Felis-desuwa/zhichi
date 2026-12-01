@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d0f12">
+<title>咫尺远程</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="v-login" class="view">
+  <div class="card narrow">
+    <h1>咫尺远程</h1>
+    <p class="muted">网页版 · 用于测试链路和签名过期时应急</p>
+    <form id="f-login">
+      <label>服务器口令<input id="i-token" type="password" autocomplete="current-password" required></label>
+      <label class="check"><input id="i-remember" type="checkbox" checked>在这台设备上记住</label>
+      <button class="primary" type="submit">登录服务器</button>
+      <p id="login-err" class="err"></p>
+    </form>
+    <p id="insecure" class="err" hidden>当前不是 HTTPS 页面，浏览器不提供加密接口，无法连接。请用 https:// 打开。</p>
+  </div>
+</main>
+
+<main id="v-devices" class="view" hidden>
+  <header class="bar">
+    <h1>我的设备</h1>
+    <span id="srv-state" class="pill ok">服务器已连接</span>
+    <button id="b-logout" class="ghost">退出</button>
+  </header>
+  <ul id="dev-list" class="devices"></ul>
+  <p id="dev-empty" class="muted center" hidden>还没有在线的电脑。在电脑上运行 zhichi-host 后会自动出现。</p>
+</main>
+
+<dialog id="d-connect">
+  <form method="dialog" id="f-connect">
+    <h2 id="dc-title">连接</h2>
+    <p class="muted mono" id="dc-id"></p>
+    <label id="dc-pw-wrap">设备密码<input id="i-pw" type="password" autocomplete="off"></label>
+    <p id="dc-saved" class="muted" hidden>已保存这台设备的密钥。<a href="#" id="dc-forget">忘记</a></p>
+    <fieldset class="modes">
+      <legend>线路</legend>
+      <label><input type="radio" name="mode" value="auto" checked><b>自动</b><span>先直连，打不通走 VPS</span></label>
+      <label><input type="radio" name="mode" value="relay"><b>始终经 VPS 中转</b><span>不暴露双方 IP，延迟稍高</span></label>
+      <label><input type="radio" name="mode" value="lan"><b>仅局域网</b><span>同一网络内直连，不经服务器</span></label>
+    </fieldset>
+    <div class="row">
+      <button value="cancel" class="ghost" formnovalidate>取消</button>
+      <button value="ok" class="primary" id="b-go">连接</button>
+    </div>
+  </form>
+</dialog>
+
+<main id="v-session" class="view" hidden>
+  <video id="video" autoplay playsinline muted disablepictureinpicture></video>
+
+  <div id="steps" class="card steps">
+    <h2 id="st-title">正在连接</h2>
+    <ol id="st-list"></ol>
+    <p id="st-err" class="err"></p>
+    <button id="b-st-back" class="ghost" hidden>返回设备列表</button>
+  </div>
+
+  <div id="toolbar" class="toolbar">
+    <span id="tb-name" class="name"></span>
+    <span id="tb-line" class="pill"></span>
+    <span id="tb-stats" class="stats mono"></span>
+    <span class="spacer"></span>
+    <button id="b-text" title="发送文字（手机输入法、中文）">文字</button>
+    <button id="b-lock" title="锁定鼠标，用于游戏视角">锁定鼠标</button>
+    <button id="b-full" title="全屏，全屏时可捕获 Win、Alt+Tab 等按键">全屏</button>
+    <button id="b-hud" title="详细统计">统计</button>
+    <button id="b-bye" class="danger">断开</button>
+  </div>
+  <form id="textbar" class="textbar" hidden>
+    <input id="i-text" placeholder="输入后回车发送到电脑" autocomplete="off">
+  </form>
+  <pre id="hud" class="hud mono" hidden></pre>
+  <button id="b-tb-toggle" class="tb-toggle" aria-label="显示工具栏">⋯</button>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

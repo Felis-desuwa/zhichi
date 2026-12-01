@@ -1,0 +1,24 @@
+# 本地配置：VPS 地址、口令、设备密钥都在这里，绝不入库
+config/*.json
+!config/*.example.json
+*.local.json
+*.local.*
+.env
+.env.*
+
+# 构建产物
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+
+# 证书缓存
+/certs/
+autocert-cache/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

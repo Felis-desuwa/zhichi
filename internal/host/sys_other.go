@@ -1,0 +1,27 @@
+//go:build !windows
+
+package host
+
+import (
+	"errors"
+	"os/exec"
+)
+
+// 非 Windows 平台只用于编译检查和单元测试，被控端只支持 Windows。
+
+func hideWindow(*exec.Cmd) {}
+
+func SetDPIAware() {}
+
+type Rect struct{ Left, Top, Right, Bottom int32 }
+
+func (r Rect) W() int32 { return r.Right - r.Left }
+func (r Rect) H() int32 { return r.Bottom - r.Top }
+
+func OutputRect(int) (Rect, error) { return Rect{0, 0, 1920, 1080}, errors.New("仅支持 Windows") }
+
+type Injector struct{}
+
+func NewInjector(Rect) *Injector { return &Injector{} }
+func (*Injector) Handle([]byte)  {}
+func (*Injector) ReleaseAll()    {}

@@ -1,0 +1,882 @@
+<title>咫尺远程方案</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (max 1080px); wireframes sit in wrapped rows, wide ones scroll inside their own box */
+:root{
+  --bg:#f3f6f7; --surface:#ffffff; --ink:#15212b; --muted:#5a6a77; --line:#dbe3e8;
+  --accent:#0a7c89; --accent-ink:#ffffff; --accent-soft:#dff0f2;
+  --warn:#9a5506; --warn-soft:#fbeedb; --off:#8a97a2;
+  --frame:#1f2a33; --scr:#f9fbfc; --scr-2:#eaf0f3; --desk-a:#a9cfdc; --desk-b:#557f9b;
+  --pill:#0d1a22cc; --pill-ink:#e8f6f8;
+  --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1419; --surface:#151e25; --ink:#e3ebf0; --muted:#94a4b1; --line:#26333d;
+  --accent:#38bfcc; --accent-ink:#06262b; --accent-soft:#12323a;
+  --warn:#e7a04a; --warn-soft:#3a2a14; --off:#6c7a85;
+  --frame:#3b4853; --scr:#10181e; --scr-2:#1b262e; --desk-a:#2f5b70; --desk-b:#162d3c;
+  --pill:#000000b3; --pill-ink:#e8f6f8; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0e1419; --surface:#151e25; --ink:#e3ebf0; --muted:#94a4b1; --line:#26333d;
+  --accent:#38bfcc; --accent-ink:#06262b; --accent-soft:#12323a;
+  --warn:#e7a04a; --warn-soft:#3a2a14; --off:#6c7a85;
+  --frame:#3b4853; --scr:#10181e; --scr-2:#1b262e; --desk-a:#2f5b70; --desk-b:#162d3c;
+  --pill:#000000b3; --pill-ink:#e8f6f8; color-scheme:dark }
+
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.7}
+.wrap{max-width:1080px;margin:0 auto;padding-block:40px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:56px}
+h1,h2,h3{text-wrap:balance;line-height:1.3;margin:0}
+h1{font-size:clamp(28px,4vw,38px);font-weight:700;letter-spacing:.01em}
+h2{font-size:24px;font-weight:700}
+h3{font-size:17px;font-weight:700}
+p{margin:0;max-width:68ch}
+a{color:var(--accent)}
+code,.mono{font-family:var(--mono);font-size:.88em}
+.muted{color:var(--muted)}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:500}
+section{display:flex;flex-direction:column;gap:20px;scroll-margin-top:16px}
+.sec-head{display:flex;flex-direction:column;gap:6px;border-top:2px solid var(--ink);padding-top:14px}
+.sec-head .idx{font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:600}
+
+/* header */
+header{display:flex;flex-direction:column;gap:14px}
+.lede{font-size:17px;color:var(--muted);max-width:62ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--muted)}
+.meta b{color:var(--ink);font-weight:500}
+.toc{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0;list-style:none}
+.toc a{display:inline-block;padding:4px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--ink);font-size:13px;background:var(--surface)}
+.toc a:hover,.toc a:focus-visible{border-color:var(--accent);color:var(--accent);outline:none}
+
+/* summary strip */
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.summary div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.summary .k{font-size:12px;color:var(--muted)}
+.summary .v{font-weight:700;font-size:15px}
+.summary .d{font-size:13px;color:var(--muted);line-height:1.55}
+
+/* facts */
+.facts{display:grid;grid-template-columns:minmax(110px,170px) 1fr;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.facts dt,.facts dd{margin:0;padding:10px 14px;border-top:1px solid var(--line);min-width:0}
+.facts dt{color:var(--muted);font-size:13px}
+.facts dd{font-size:14px}
+.facts dt:first-of-type,.facts dt:first-of-type+dd{border-top:0}
+@media (max-width:560px){.facts{grid-template-columns:1fr}.facts dd{border-top:0;padding-top:0}}
+
+/* connection steps */
+.steps{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0;margin:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;display:flex;align-items:center;gap:6px;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
+.steps li::before{content:counter(s);font-family:var(--mono);font-size:11px;color:var(--accent);font-weight:600}
+.steps li:not(:last-child)::after{content:"→";color:var(--muted);margin-left:4px}
+.steps li:last-child{border-color:var(--accent)}
+
+/* why grid */
+.why{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.why article{display:flex;flex-direction:column;gap:6px;padding:16px 18px;background:var(--surface);border:1px solid var(--line);border-radius:10px;min-width:0}
+.why article p{font-size:14px;color:var(--muted)}
+.why .we{font-size:13px;color:var(--ink);border-top:1px dashed var(--line);padding-top:8px;margin-top:auto}
+.why .we b{color:var(--accent)}
+.skip{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 18px;font-size:14px;display:flex;flex-direction:column;gap:6px}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:12px;padding:2px 9px;border-radius:999px;background:var(--scr-2);color:var(--muted);text-decoration:line-through;text-decoration-color:var(--off)}
+
+/* tables */
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 14px;border-top:1px solid var(--line);vertical-align:top}
+thead th{border-top:0;font-size:12px;color:var(--muted);font-weight:500;letter-spacing:.04em;background:var(--scr-2)}
+tbody th{font-weight:500;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:13px;white-space:nowrap}
+tr.grp td{background:var(--scr-2);font-weight:700;font-size:13px;color:var(--ink)}
+.ph{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;padding:1px 7px;border-radius:4px;border:1px solid var(--accent);color:var(--accent);white-space:nowrap}
+.ph.m1{background:var(--accent);color:var(--accent-ink)}
+.uu{font-size:12px;color:var(--muted);white-space:nowrap}
+
+/* architecture figure */
+figure{margin:0;display:flex;flex-direction:column;gap:10px}
+figcaption{font-size:13px;color:var(--muted);max-width:72ch}
+.diagram{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
+.arch{display:block;width:100%;min-width:640px;height:auto;color:var(--ink);font-family:var(--sans)}
+.arch .node{fill:var(--surface);stroke:currentColor;stroke-width:1.5}
+.arch .sub{fill:var(--scr-2);stroke:var(--line);stroke-width:1}
+.arch .vps{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.arch text{fill:currentColor;font-size:13px}
+.arch .t-b{font-weight:700;font-size:14px}
+.arch .t-s{font-size:11.5px;fill:var(--muted)}
+.arch .t-a{font-size:12px;fill:var(--accent);font-weight:500}
+.arch .ln{stroke:currentColor;stroke-width:1.5;fill:none}
+.arch .ln-relay{stroke:var(--accent);stroke-width:3;fill:none}
+.arch .ln-p2p{stroke:var(--muted);stroke-width:2;fill:none;stroke-dasharray:7 5}
+.arch .ah{fill:currentColor}
+.arch .ah-acc{fill:var(--accent)}
+.arch .ah-mut{fill:var(--muted)}
+
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.box ul,.box ol{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.box li::marker{color:var(--muted)}
+.note{border-left:3px solid var(--warn);background:var(--warn-soft);padding:10px 14px;border-radius:0 8px 8px 0;font-size:14px}
+.note b{color:var(--warn)}
+
+/* wireframes */
+.shots{display:flex;flex-wrap:wrap;gap:28px 24px;align-items:flex-start}
+.shot{display:flex;flex-direction:column;gap:10px;min-width:0}
+.shot.w-phone{width:262px;max-width:100%}
+.shot.w-wide{flex:1 1 560px;min-width:0}
+.shot h3{font-size:15px}
+.shot ol{margin:0;padding-left:1.2em;font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+.shot ol li::marker{color:var(--accent);font-family:var(--mono);font-size:11px}
+.scrollx{overflow-x:auto;padding-bottom:4px}
+
+.phone{width:248px;aspect-ratio:9/19.5;border:7px solid var(--frame);border-radius:34px;background:var(--scr);overflow:hidden;display:flex;flex-direction:column;font-size:11px;line-height:1.45;color:var(--ink);box-sizing:content-box}
+.sb{display:flex;justify-content:space-between;padding:7px 18px 2px;font-size:10px;font-weight:700}
+.pb{flex:1;padding:6px 12px 8px;display:flex;flex-direction:column;gap:8px;overflow:hidden;min-height:0}
+.tabbar{display:flex;justify-content:space-around;border-top:1px solid var(--line);padding:6px 0 12px;font-size:10px;color:var(--muted)}
+.tabbar span{display:flex;flex-direction:column;align-items:center;gap:2px}
+.tabbar i{width:16px;height:16px;border-radius:5px;border:1.5px solid currentColor;display:block}
+.tabbar .on{color:var(--accent)}
+.tabbar .on i{background:var(--accent)}
+.bigt{font-size:19px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.ico{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:13px;color:var(--muted);font-weight:500}
+.srv{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--muted);background:var(--scr-2);border-radius:6px;padding:4px 8px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
+.dot.off{background:var(--off)}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;display:flex;flex-direction:column}
+.desk{background:linear-gradient(135deg,var(--desk-a),var(--desk-b));position:relative}
+.desk .mw{position:absolute;background:var(--scr);opacity:.85;border-radius:3px}
+.card .desk{height:78px}
+.card .row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 9px}
+.nm{font-weight:700;font-size:12px}
+.chip{font-size:9px;padding:1px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:500;white-space:nowrap}
+.chip.off{background:var(--scr-2);color:var(--muted)}
+.chip.line{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.btn{font-size:10px;font-weight:700;padding:4px 10px;border-radius:7px;background:var(--accent);color:var(--accent-ink);white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.lbl{font-size:10px;color:var(--muted);font-weight:500;letter-spacing:.04em}
+.list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.list div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 9px;border-top:1px solid var(--line);font-size:10.5px}
+.list div:first-child{border-top:0}
+.list .v{color:var(--muted);font-size:10px;text-align:right}
+.list .warnv{color:var(--warn);font-weight:700}
+.nav{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px}
+.nav .sp{flex:1}
+.prev{height:118px;border-radius:12px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px}
+.prev .enter{background:var(--pill);color:var(--pill-ink);font-size:10px;padding:3px 10px;border-radius:999px;position:relative}
+.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center;font-size:9.5px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 2px}
+.acts span{display:flex;flex-direction:column;align-items:center;gap:3px}
+.acts i{width:18px;height:18px;border:1.5px solid var(--muted);border-radius:5px;display:block}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:7px 4px;text-align:center;font-size:9px;color:var(--muted)}
+.apps span{display:flex;flex-direction:column;align-items:center;gap:3px}
+.apps i{width:28px;height:28px;border-radius:8px;background:var(--scr-2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700;color:var(--ink);font-size:11px}
+.apps .add i{border-style:dashed;color:var(--muted)}
+.hrow{display:flex;justify-content:space-between;align-items:center}
+
+/* landscape frames */
+.land{position:relative;width:100%;min-width:540px;aspect-ratio:19.5/9;border:7px solid var(--frame);border-radius:30px;overflow:hidden;font-size:10px;line-height:1.4;color:var(--ink);box-sizing:border-box}
+.land>.desk{position:absolute;inset:0}
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:16px;background:var(--scr);opacity:.9;display:flex;justify-content:center;gap:5px;align-items:center}
+.taskbar i{width:9px;height:9px;border-radius:2px;background:var(--desk-b);display:block}
+.stat{position:absolute;left:12px;top:10px;background:var(--pill);color:var(--pill-ink);font-family:var(--mono);font-size:9px;padding:2px 8px;border-radius:999px}
+.ball{position:absolute;left:10px;top:44%;width:28px;height:28px;border-radius:50%;background:var(--pill);border:2px solid var(--pill-ink);box-sizing:border-box}
+.cc{position:absolute;right:0;top:0;bottom:0;width:46%;background:var(--scr);padding:10px 12px;display:flex;flex-direction:column;gap:7px;box-shadow:-6px 0 18px #00000026}
+.cc-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.cc-tabs span{padding:2px 7px;border-radius:5px;color:var(--muted)}
+.cc-tabs .on{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;text-align:center;font-size:9px}
+.quick span{background:var(--scr-2);border-radius:6px;padding:5px 0}
+.quick .red{color:var(--warn)}
+.seg{display:flex;gap:3px;flex-wrap:wrap}
+.seg span{padding:2px 7px;border:1px solid var(--line);border-radius:5px;font-size:9px;color:var(--muted);background:var(--surface)}
+.seg .on{border-color:var(--accent);color:var(--accent);font-weight:700;background:var(--accent-soft)}
+.kv{display:flex;flex-direction:column;gap:3px}
+.kbd{position:absolute;left:0;right:0;bottom:0;height:52%;background:var(--scr);border-top:1px solid var(--line);padding:6px 10px;display:flex;flex-direction:column;gap:5px}
+.kbd-tabs{display:flex;gap:4px;justify-content:center}
+.kbd-tabs span{padding:2px 10px;border-radius:5px;color:var(--muted)}
+.kbd-tabs .on{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.keys{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.keys span{background:var(--surface);border:1px solid var(--line);border-radius:5px;text-align:center;padding:3px 1px;font-size:8.5px;display:flex;flex-direction:column;line-height:1.25}
+.keys small{font-family:var(--mono);font-size:7.5px;color:var(--muted)}
+.mods{display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
+.mods span{background:var(--scr-2);border-radius:4px;text-align:center;font-family:var(--mono);font-size:8px;padding:3px 0}
+.mods .on{background:var(--accent);color:var(--accent-ink)}
+.vk{position:absolute;border:1.5px solid var(--pill-ink);background:var(--pill);color:var(--pill-ink);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:9px;font-weight:600}
+.vk.sel{outline:2px dashed var(--accent);outline-offset:3px}
+.palette{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;background:var(--scr);border-radius:10px;padding:5px 7px;display:flex;gap:4px;font-size:9px;box-shadow:0 4px 14px #00000033}
+.palette span{padding:3px 7px;border-radius:5px;background:var(--scr-2)}
+.palette .on{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.props{position:absolute;right:10px;top:10px;width:120px;background:var(--scr);border-radius:8px;padding:7px 8px;display:flex;flex-direction:column;gap:4px;font-size:9px;box-shadow:0 4px 14px #00000033}
+.bar{height:4px;border-radius:2px;background:var(--scr-2);position:relative}
+.bar b{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--accent)}
+
+/* windows frames */
+.win{min-width:640px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--scr);font-size:11px;line-height:1.45;color:var(--ink);box-shadow:0 8px 24px #0000001a}
+.win-tb{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:var(--scr-2);font-size:11px;font-weight:700}
+.win-tb .ctl{display:flex;gap:12px;color:var(--muted);font-weight:400;font-family:var(--mono)}
+.win-body{display:grid;grid-template-columns:150px 1fr;min-height:330px}
+.side{border-right:1px solid var(--line);padding:10px 8px;display:flex;flex-direction:column;gap:3px}
+.side span{padding:6px 10px;border-radius:7px;color:var(--muted)}
+.side .on{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.side .bottom{margin-top:auto}
+.main{padding:14px 16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.me{display:grid;grid-template-columns:1fr 1fr auto;gap:10px 18px;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:12px 14px}
+.me .big{font-family:var(--mono);font-size:19px;font-weight:600;letter-spacing:.04em}
+.me .cap{font-size:10px;color:var(--muted)}
+.toggle{width:28px;height:16px;border-radius:999px;background:var(--accent);position:relative;display:inline-block;vertical-align:middle}
+.toggle::after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--accent-ink)}
+.devs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.devs .card .desk{height:64px}
+.hostbar{position:relative;min-width:520px;aspect-ratio:16/6;border-radius:10px;overflow:hidden}
+.hostbar>.desk{position:absolute;inset:0}
+.hb{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--scr);border-radius:999px;padding:5px 8px 5px 12px;display:flex;align-items:center;gap:10px;font-size:11px;box-shadow:0 4px 14px #00000033;white-space:nowrap}
+.hb .time{font-family:var(--mono);color:var(--muted);font-size:10px}
+.hb .x{background:var(--warn);color:#fff;border-radius:999px;padding:2px 10px;font-size:10px;font-weight:700}
+.tray{position:absolute;right:12px;bottom:12px;width:190px;background:var(--scr);border-radius:8px;box-shadow:0 6px 18px #00000040;font-size:10.5px;display:flex;flex-direction:column;padding:4px 0}
+.tray span{padding:4px 12px}
+.tray .hd{font-weight:700;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:2px}
+.tray .warnv{color:var(--warn)}
+
+/* roadmap */
+.road{display:flex;flex-direction:column;gap:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.road>div{display:grid;grid-template-columns:120px 1fr 1fr;gap:16px;padding:14px 18px;border-top:1px solid var(--line)}
+.road>div:first-child{border-top:0}
+.road h3{font-size:15px}
+.road .ms{display:flex;flex-direction:column;gap:4px}
+.road p,.road li{font-size:14px}
+.road ul{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:3px}
+.road .acc{font-size:13px;color:var(--muted)}
+.road .acc b{color:var(--ink);font-weight:500}
+@media (max-width:760px){.road>div{grid-template-columns:1fr;gap:8px}}
+
+.qs{counter-reset:q;display:flex;flex-direction:column;gap:10px;padding:0;margin:0;list-style:none}
+.qs li{counter-increment:q;display:grid;grid-template-columns:28px 1fr;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:14px}
+.qs li::before{content:counter(q);font-family:var(--mono);font-weight:600;color:var(--accent);font-size:15px}
+.qs li div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.qs .why-q{font-size:13px;color:var(--muted)}
+footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+
+<div class="wrap">
+
+<header>
+  <span class="eyebrow">方案 v0.2 · 2026-12-01 · 已按你的答复定稿</span>
+  <h1>咫尺远程：Windows 被控 + iOS 主控 + 自建 VPS 中转</h1>
+  <p class="lede">以网易 UU远程 安卓版 4.49.0 的拆包结果为参照，做一套自用的远程控制软件。只做 Windows 和 iOS 两端，画面与操作流量经你自己的 VPS 中转，iOS 端不依赖付费开发者账号。名字取「天涯若咫尺」，代码里统一叫 <span class="mono">zhichi</span>。</p>
+  <div class="meta">
+    <span>参照：<b>com.netease.uuremote 4.49.0</b>（官方渠道 APK，28.7 MB）</span>
+    <span>被控：<b>德州的 Windows 电脑</b>（NVIDIA 显卡）</span>
+    <span>主控：<b>iPhone 17</b>（6.3 英寸 2622×1206，120 Hz，A19 可硬解 H.264 / H.265 / AV1）</span>
+    <span>中转：<b>弗吉尼亚 VPS，2 Gbps</b></span>
+  </div>
+  <ul class="toc">
+    <li><a href="#uu">UU远程拆解</a></li>
+    <li><a href="#features">功能清单</a></li>
+    <li><a href="#arch">架构与 VPS 中转</a></li>
+    <li><a href="#ios">iOS 排版</a></li>
+    <li><a href="#win">Windows 排版</a></li>
+    <li><a href="#sideload">免开发者账号安装</a></li>
+    <li><a href="#road">开发路线</a></li>
+    <li><a href="#ask">已确认</a></li>
+  </ul>
+</header>
+
+<div class="summary">
+  <div><span class="k">传输内核</span><span class="v">WebRTC（与 UU 同路线）</span><span class="d">P2P 打洞优先，打不通走 VPS 上的 TURN 中转；媒体端到端加密，VPS 只转发密文。</span></div>
+  <div><span class="k">被控端</span><span class="v">Go 系统服务 + NVENC 硬编</span><span class="d">和 VPS 服务共用 pion WebRTC 库；锁屏和 UAC 弹窗也能操作；这台电脑的 NVIDIA 显卡和已装的虚拟显示器驱动都能直接用上。</span></div>
+  <div><span class="k">界面</span><span class="v">Flutter，一套代码两端用</span><span class="d">没有 Mac 也能在 Windows 上调 iOS 界面；iOS 安装包由 GitHub Actions 编译。</span></div>
+  <div><span class="k">iOS 安装</span><span class="v">免费 Apple ID 自签</span><span class="d">7 天续签一次，推荐 SideStore 在手机上自己续；Safari 网页版兜底。</span></div>
+</div>
+
+<!-- ============ 1 ============ -->
+<section id="uu">
+  <div class="sec-head"><span class="idx">1</span><h2>UU远程 拆出来是什么</h2>
+    <p class="muted">下载官网安卓包后只做了静态分析（解压、解码清单与资源、扫描原生库字符串），没有安装运行。</p></div>
+
+  <dl class="facts">
+    <dt>界面框架</dt><dd>Jetpack Compose（主界面 <code>ComposeMainActivity</code>），模块拆为 api-device、plugin-file、plugin-cloud、plugin-member、kmp-keyboard 等，键盘部分用 Kotlin Multiplatform 写，说明多端共用。</dd>
+    <dt>串流内核</dt><dd><code>libstreamer.so</code> 15.9 MB，内含自编译的 WebRTC（rtp_rtcp、congestion_controller、p2p/base、dcsctp 等模块路径）、FFmpeg libavcodec、Opus 音频，另有 KCP、QUIC 字样。</dd>
+    <dt>编解码</dt><dd>H.264 / H.265 / AV1，硬编硬解优先、软件回退；内置配置按显卡和手机型号禁用 H.265 或强制软解。</dd>
+    <dt>连接方式</dt><dd>ICE 候选交换做 P2P，失败走 TURN 中转。界面文案里有「局域网直连」「高速中转连接」「使用安全中转连接」三种线路。</dd>
+    <dt>会话统计</dt><dd>带宽占用、采集方式、编解码器（硬编/软编、硬解/软解）、帧率、网络延时、帧延时、丢包率、加密通道、双方 IP。</dd>
+    <dt>内置资源</dt><dd>300 多套游戏按键方案（<code>vkplan</code>）、Windows/Mac 全键盘布局、终端专用键盘、远程按键码表。</dd>
+    <dt>其余依赖</dt><dd>MMKV、SQLCipher 加密数据库、Sentry 崩溃上报、神策统计、各家手机厂商推送、微信/支付宝支付。</dd>
+  </dl>
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <h3>它把一次连接拆成 7 步显示给用户</h3>
+    <ol class="steps">
+      <li>初始化连接</li><li>建立服务器连接</li><li>同步连接信息</li><li>优化连接路径</li><li>设置远程会话</li><li>正在传输数据</li><li>正在传输画面</li>
+    </ol>
+    <p class="muted" style="font-size:14px">对应 WebRTC 的信令登录、交换 SDP、交换 ICE 候选、建立 DTLS、收到首包、收到首帧。卡在哪一步，用户和排查的人都能看出来。我们照搬这个做法。</p>
+  </div>
+
+  <h3>为什么好用</h3>
+  <div class="why">
+    <article><h3>连上就能用</h3><p>同一账号的设备自动出现在列表里，P2P 打不通就自动换中转，用户不用碰 IP 和端口。</p><p class="we"><b>我们：</b>账号换成「绑定到你的服务器」，扫码加设备，线路自动选择。</p></article>
+    <article><h3>画质和延迟是游戏级</h3><p>硬件编解码加 WebRTC 拥塞控制，最高 4K 144 帧。性能或网络不够时自动降档，并说明原因，比如「被控端显卡驱动版本过低」「网络延迟高，请尝试降低帧率」。</p><p class="we"><b>我们：</b>NVENC 硬编 + iOS VideoToolbox 硬解，降档提示同样做。</p></article>
+    <article><h3>手机上真能操作电脑</h3><p>鼠标模式与触屏模式切换、双指滚动缩放、右键模式、悬浮球、刘海避让；软键盘带 Win、Ctrl、F 键和组合键；「右 Ctrl 当 Win」这类按键替代；外接键鼠和手柄即插即用。</p><p class="we"><b>我们：</b>全部做，iPad 妙控键盘和指针锁定一起支持。</p></article>
+    <article><h3>游戏按键映射</h3><p>单键、组合键、宏按键、行走轮盘、技能轮盘、功能夹，可调大小、透明度和镜头灵敏度，预置 300 多套方案。</p><p class="we"><b>我们：</b>编辑器全做，方案用 JSON 导入导出，预置方案自己按需积累。</p></article>
+    <article><h3>被控端能力深</h3><p>系统服务级运行，锁屏和 UAC 也能操作；记住开机密码自动解锁；防窥黑屏或关掉显示器只推虚拟屏；「超级屏」用虚拟显示器匹配手机分辨率和刷新率；结束后自动锁屏。</p><p class="we"><b>我们：</b>全做。这台电脑已装 Virtual Display Driver，虚拟屏部分可以直接用。</p></article>
+    <article><h3>设备主页一步到位</h3><p>远程画面预览、快速启动指定程序、文件传输、终端、观看模式、端口映射、重启关机、定时关机、远程开机都在设备页里。</p><p class="we"><b>我们：</b>沿用这个信息结构，视觉重新设计。</p></article>
+  </div>
+
+  <div class="skip">
+    <h3>不做的部分</h3>
+    <div class="tags">
+      <span class="tag">云电脑与排队</span><span class="tag">VIP / U币 / 支付</span><span class="tag">MuMu 模拟器多开</span><span class="tag">魔兽排队提醒</span><span class="tag">AI 工作台</span><span class="tag">手机号登录与实名</span><span class="tag">消息推送</span><span class="tag">统计与广告 SDK</span><span class="tag">Mac 被控</span><span class="tag">安卓 / 鸿蒙 / TV 端</span>
+    </div>
+    <p class="muted" style="font-size:13px">这些是运营和商业功能，自用没有意义；推送还需要付费开发者账号。名字、图标和视觉都用自己的，只借鉴功能和信息结构。</p>
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="features">
+  <div class="sec-head"><span class="idx">2</span><h2>功能清单</h2>
+    <p class="muted">阶段编号见第 7 节开发路线。<span class="ph m1">M1</span> 是第一个能跑通的版本。</p></div>
+  <div class="tbl">
+  <table>
+    <thead><tr><th>功能</th><th>说明</th><th>UU 有</th><th>阶段</th></tr></thead>
+    <tbody>
+      <tr class="grp"><td colspan="4">连接</td></tr>
+      <tr><th>设备列表与在线状态</th><td>设备登记在你自己的服务器上，显示在线、离线、使用中</td><td class="uu">有</td><td><span class="ph m1">M1</span></td></tr>
+      <tr><th>线路选择</th><td>自动（P2P 优先、失败走 VPS）/ 始终经 VPS 中转 / 仅局域网</td><td class="uu">有</td><td><span class="ph m1">M1</span></td></tr>
+      <tr><th>扫码绑定设备</th><td>电脑端显示二维码，手机扫一下就加入设备列表</td><td class="uu">有</td><td><span class="ph">M2</span></td></tr>
+      <tr><th>分步连接进度与失败原因</th><td>7 步进度，失败时说明卡在哪一步、怎么处理</td><td class="uu">有</td><td><span class="ph">M2</span></td></tr>
+      <tr><th>实时网络状态</th><td>线路类型、延迟、帧延时、丢包、码率、编解码器，可常驻显示</td><td class="uu">有</td><td><span class="ph">M2</span></td></tr>
+      <tr><th>断线自动重连</th><td>切换 Wi-Fi / 蜂窝网络后自动恢复会话</td><td class="uu">有</td><td><span class="ph">M2</span></td></tr>
+      <tr><th>远程协助</th><td>设备 ID + 临时验证码，给别人临时用</td><td class="uu">有</td><td><span class="ph">M5</span></td></tr>
+
+      <tr class="grp"><td colspan="4">画面与声音</td></tr>
+      <tr><th>硬件编码 H.264</th><td>NVENC 优先，AMF / QSV 备用，软件编码兜底</td><td class="uu">有</td><td><span class="ph m1">M1</span></td></tr>
+      <tr><th>画质与帧率档位</th><td>省流 / 标准 / 高清 / 超清 / 自定义码率，帧率上限 30–144</td><td class="uu">有</td><td><span class="ph">M2</span></td></tr>
+      <tr><th>电脑声音</th><td>WASAPI 回环采集，Opus 编码</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>多显示器切换</th><td>控制中心选屏幕，键盘快捷键左右切</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>移动网络流量提示</th><td>用蜂窝网络时显示每分钟预估流量</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>H.265 与超级屏</th><td>虚拟显示器按 iPhone/iPad 分辨率和 120 Hz 输出，画面不留黑边</td><td class="uu">有</td><td><span class="ph">M4</span></td></tr>
+      <tr><th>卡顿诊断</th><td>区分网络、被控端性能、主控端性能，给出降档建议</td><td class="uu">有</td><td><span class="ph">M4</span></td></tr>
+      <tr><th>手机麦克风传到电脑</th><td>电脑上出现一个虚拟麦克风</td><td class="uu">有</td><td><span class="ph">M5</span></td></tr>
+
+      <tr class="grp"><td colspan="4">操控</td></tr>
+      <tr><th>触控板模式 / 触屏模式</th><td>见第 4 节手势表</td><td class="uu">有</td><td><span class="ph">M2</span></td></tr>
+      <tr><th>悬浮球与控制中心</th><td>会话中唯一常驻的控件，点开是控制中心</td><td class="uu">有</td><td><span class="ph">M2</span></td></tr>
+      <tr><th>键盘面板</th><td>系统输入法 / 快捷键 / 电脑键盘三页，修饰键可锁定</td><td class="uu">有</td><td><span class="ph">M2</span></td></tr>
+      <tr><th>外接键鼠与指针锁定</th><td>蓝牙键鼠、iPad 妙控键盘，鼠标锁定在画面内</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>按键替代</th><td>右 Ctrl = Win、右 Alt = Esc 等，解决 iOS 占用按键</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>游戏按键映射</th><td>单键、组合键、宏、摇杆、轮盘、功能夹；方案导入导出</td><td class="uu">有</td><td><span class="ph">M4</span></td></tr>
+      <tr><th>手柄直通</th><td>手机连的 Xbox / PS 手柄映射成电脑上的虚拟 Xbox 手柄，含震动</td><td class="uu">有</td><td><span class="ph">M4</span></td></tr>
+      <tr><th>小窗模式</th><td>画中画，切到别的 App 时继续看</td><td class="uu">有</td><td><span class="ph">M5</span></td></tr>
+
+      <tr class="grp"><td colspan="4">被控端（Windows）</td></tr>
+      <tr><th>被控提示条</th><td>被控时电脑屏幕顶部显示是谁在控制，可一键断开</td><td class="uu">有</td><td><span class="ph">M2</span></td></tr>
+      <tr><th>系统服务运行</th><td>锁屏界面、登录界面、UAC 弹窗都能看到并操作</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>自动解锁</th><td>Windows 密码存在 iPhone 钥匙串里，Face ID 验证后发给电脑</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>结束后锁屏、静音运行</th><td>断开即锁屏；会话期间电脑本地静音</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>重启 / 关机 / 定时关机 / 锁屏</th><td>设备页和控制中心都能操作，带二次确认</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>防窥模式</th><td>电脑屏幕黑屏或关闭物理显示器，只推虚拟屏</td><td class="uu">有</td><td><span class="ph">M4</span></td></tr>
+      <tr><th>远程开机</th><td>WOL 魔术包需要局域网里有一台常开设备或支持 WOL 的路由器代发</td><td class="uu">有</td><td><span class="ph">M5</span></td></tr>
+
+      <tr class="grp"><td colspan="4">文件与工具</td></tr>
+      <tr><th>剪贴板同步</th><td>文字双向同步，开关在控制中心</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>文件传输</th><td>双向、断点续传、后台进行，一次最多 100 个任务</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>观看模式</th><td>只看画面不发送操作</td><td class="uu">有</td><td><span class="ph">M3</span></td></tr>
+      <tr><th>快速启动</th><td>设备页放常用程序，点一下直接在电脑上打开并进入画面</td><td class="uu">有</td><td><span class="ph">M4</span></td></tr>
+      <tr><th>远程终端</th><td>PowerShell 会话，不传画面，弱网也能用</td><td class="uu">有</td><td><span class="ph">M5</span></td></tr>
+      <tr><th>端口映射</th><td>把电脑上的某个端口映射到手机本地，访问内网服务</td><td class="uu">有</td><td><span class="ph">M5</span></td></tr>
+
+      <tr class="grp"><td colspan="4">分发与兜底</td></tr>
+      <tr><th>签名到期提醒</th><td>App 读取自己的描述文件到期时间，提前提醒续签</td><td class="uu">无</td><td><span class="ph">M2</span></td></tr>
+      <tr><th>Safari 网页版</th><td>同一协议的网页客户端，放在 VPS 上，签名过期时应急</td><td class="uu">无</td><td><span class="ph">M5</span></td></tr>
+      <tr><th>Windows 主控</th><td>Windows 控 Windows，复用 Flutter 界面</td><td class="uu">有</td><td><span class="ph">M5</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="arch">
+  <div class="sec-head"><span class="idx">3</span><h2>架构与 VPS 中转</h2>
+    <p class="muted">信令始终经过 VPS；画面先尝试直连，失败或你选了「始终中转」时由 VPS 转发。</p></div>
+
+  <figure>
+    <div class="diagram">
+    <svg class="arch" viewBox="0 0 900 420" role="img" aria-label="iPhone 和 Windows 电脑都通过 WSS 连接 VPS 上的信令服务；画面、声音和操作优先走两端之间的 P2P 直连，打不通时经 VPS 上的 TURN 中转转发，全程 DTLS 端到端加密。">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="ah-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="ah-acc" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="ah-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ah-mut" d="M0,0 L10,5 L0,10 z"/></marker>
+      </defs>
+
+      <!-- VPS -->
+      <rect class="vps" x="320" y="16" width="260" height="214" rx="12"/>
+      <text class="t-b" x="450" y="42" text-anchor="middle">你的 VPS</text>
+      <rect class="node" x="344" y="58" width="212" height="62" rx="8"/>
+      <text class="t-b" x="450" y="83" text-anchor="middle">信令服务</text>
+      <text class="t-s" x="450" y="103" text-anchor="middle">设备在线表 · 交换 SDP / ICE</text>
+      <rect class="node" x="344" y="140" width="212" height="70" rx="8"/>
+      <text class="t-b" x="450" y="165" text-anchor="middle">TURN 中转</text>
+      <text class="t-s" x="450" y="185" text-anchor="middle">UDP 3478 · TLS 5349</text>
+      <text class="t-s" x="450" y="200" text-anchor="middle">只转发加密后的包</text>
+
+      <!-- iPhone -->
+      <rect class="node" x="24" y="150" width="210" height="140" rx="12"/>
+      <text class="t-b" x="129" y="180" text-anchor="middle">iPhone / iPad</text>
+      <text class="t-s" x="129" y="202" text-anchor="middle">主控 App（Flutter）</text>
+      <rect class="sub" x="44" y="216" width="170" height="26" rx="5"/>
+      <text class="t-s" x="129" y="233" text-anchor="middle">VideoToolbox 硬解</text>
+      <rect class="sub" x="44" y="250" width="170" height="26" rx="5"/>
+      <text class="t-s" x="129" y="267" text-anchor="middle">触控 / 键盘 → 输入事件</text>
+
+      <!-- Windows -->
+      <rect class="node" x="666" y="150" width="210" height="140" rx="12"/>
+      <text class="t-b" x="771" y="180" text-anchor="middle">Windows 电脑</text>
+      <text class="t-s" x="771" y="202" text-anchor="middle">被控引擎（C++ 系统服务）</text>
+      <rect class="sub" x="686" y="216" width="170" height="26" rx="5"/>
+      <text class="t-s" x="771" y="233" text-anchor="middle">采集 → NVENC 硬编</text>
+      <rect class="sub" x="686" y="250" width="170" height="26" rx="5"/>
+      <text class="t-s" x="771" y="267" text-anchor="middle">输入事件 → SendInput</text>
+
+      <!-- signaling -->
+      <path class="ln" d="M180 150 L180 89 L340 89" marker-end="url(#ah)"/>
+      <path class="ln" d="M720 150 L720 89 L560 89" marker-end="url(#ah)"/>
+      <text x="190" y="80">信令 · WSS 443</text>
+      <text x="710" y="80" text-anchor="end">信令 · WSS 443（常驻）</text>
+
+      <!-- relay -->
+      <path class="ln-relay" d="M234 186 L340 186" marker-start="url(#ah-acc)" marker-end="url(#ah-acc)"/>
+      <path class="ln-relay" d="M560 186 L666 186" marker-start="url(#ah-acc)" marker-end="url(#ah-acc)"/>
+      <text class="t-a" x="287" y="176" text-anchor="middle">中转</text>
+      <text class="t-a" x="613" y="176" text-anchor="middle">中转</text>
+
+      <!-- p2p -->
+      <path class="ln-p2p" d="M129 290 L129 360 L771 360 L771 290" marker-start="url(#ah-mut)" marker-end="url(#ah-mut)"/>
+      <text x="450" y="352" text-anchor="middle">P2P 直连（优先）· UDP 打洞 · 同一 Wi-Fi 时走局域网</text>
+      <text class="t-s" x="450" y="390" text-anchor="middle">两条路都是 DTLS-SRTP 端到端加密：视频 + 声音走 SRTP，键鼠 / 剪贴板 / 文件走 DataChannel</text>
+    </svg>
+    </div>
+    <figcaption>粗线是你关心的 VPS 中转路径。选「始终经 VPS 中转」时，App 直接禁用 P2P 候选，只走粗线；双方的公网 IP 也不会暴露给对方。</figcaption>
+  </figure>
+
+  <div class="tbl">
+  <table>
+    <thead><tr><th>组件</th><th>运行在</th><th>技术</th><th>职责</th></tr></thead>
+    <tbody>
+      <tr><th>中转服务</th><td>你的 VPS</td><td>Go 单文件程序（WebSocket 信令 + pion/turn），Docker 或 systemd 部署，自动申请 HTTPS 证书</td><td>设备登记与在线状态、转发信令、TURN 中转、签发 10 分钟有效的中转凭证、托管网页版</td></tr>
+      <tr><th>被控引擎</th><td>Windows</td><td>Go + pion/webrtc。M1 采集编码交给 FFmpeg 子进程（DXGI 桌面复制 → NVENC，零拷贝），M4 换成进程内的原生模块，支持随网络动态调码率、丢包时立即补关键帧；WASAPI 回环 + Opus；SendInput 扫描码注入 + ViGEmBus 虚拟手柄</td><td>以 SYSTEM 服务 + 用户会话代理运行，负责采集、编码、推流、注入输入、剪贴板、文件、电源操作</td></tr>
+      <tr><th>桌面界面</th><td>Windows</td><td>Flutter（与 iOS 共用代码），经本地命名管道控制引擎</td><td>本机 ID 与验证码、设备列表、设置、托盘图标；后期兼做 Windows 主控</td></tr>
+      <tr><th>手机 App</th><td>iPhone / iPad</td><td>Flutter + flutter_webrtc（VideoToolbox 硬解）；少量 Swift 插件做指针锁定、外接键鼠、手柄、Face ID、钥匙串</td><td>设备列表、远控会话、手势与键盘、按键映射、文件传输</td></tr>
+      <tr><th>网页版</th><td>Safari</td><td>同一套 WebRTC 协议的静态页面，放在 VPS 上</td><td>App 签名过期或在临时设备上应急</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="two">
+    <div class="box">
+      <h3>为什么选这套</h3>
+      <ul>
+        <li><b>WebRTC：</b>UU 自己就用它。P2P 打洞、TURN 中转、端到端加密、拥塞控制、丢包重传都是现成标准件，VPS 只要跑标准 TURN 就能中转，Safari 原生支持，网页兜底几乎不花额外工夫。</li>
+        <li><b>Flutter：</b>你没有 Mac 时，iOS 界面可以先在 Windows 上跑起来调；iOS 包交给 GitHub Actions 的 macOS 机器编译；Windows 界面和 iOS 共用一套代码。</li>
+        <li><b>Go 被控引擎（v0.2 由 C++ 改）：</b>和 VPS 服务用同一套 pion WebRTC，排查时只有一份协议实现；这台电脑没有 C++ 工具链，Go 不用装 Visual Studio，单个 exe 就能发。最吃性能的采集和编码仍交给显卡和原生代码。</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>没选的现成项目</h3>
+      <ul>
+        <li><b>直接改 RustDesk：</b>自带自建中转，最快能用。但中转走 TCP，远距离下延迟和画质明显不如 WebRTC，界面也得整体重做。留作备选。</li>
+        <li><b>Sunshine + Moonlight：</b>游戏串流效果最好，这台电脑也装了 Sunshine。但它要开一串端口直连，不适合经 VPS 中转，也没有文件、剪贴板、设备管理等办公功能。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>VPS 需要准备的</h3>
+  <div class="tbl">
+  <table>
+    <thead><tr><th>端口</th><th>协议</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><th class="mono">443</th><td>TCP</td><td>WSS 信令 + 网页版（需要一个域名指向 VPS，证书自动申请；没有域名可用 sslip.io 这类把 IP 写进域名的免费解析）</td></tr>
+      <tr><th class="mono">80</th><td>TCP</td><td>只用于申请证书和跳转到 HTTPS</td></tr>
+      <tr><th class="mono">3478</th><td>UDP + TCP</td><td>STUN 探测与 TURN 中转入口</td></tr>
+      <tr><th class="mono">5349</th><td>TCP（TLS）</td><td>UDP 被限速或封锁时的 TURN over TLS 备用通道</td></tr>
+      <tr><th class="mono">49160–49200</th><td>UDP</td><td>中转端口段，每路会话占一个，范围可调</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="two">
+    <div class="box">
+      <h3>中转流量估算</h3>
+      <div class="tbl" style="border:0">
+      <table>
+        <thead><tr><th>档位</th><th>画面</th><th class="num">码率</th><th class="num">每小时</th></tr></thead>
+        <tbody>
+          <tr><th>省流</th><td>720p 30 帧 H.264</td><td class="num">3 Mbps</td><td class="num">1.4 GB</td></tr>
+          <tr><th>标准</th><td>1080p 60 帧 H.264</td><td class="num">10 Mbps</td><td class="num">4.5 GB</td></tr>
+          <tr><th>高清</th><td>1440p 60 帧 H.265</td><td class="num">18 Mbps</td><td class="num">8.1 GB</td></tr>
+          <tr><th>超清</th><td>4K 60 帧 H.265</td><td class="num">35 Mbps</td><td class="num">15.8 GB</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="muted" style="font-size:13px">中转时这些流量进出 VPS 各一次。你的 2 Gbps 端口跑任何档位都绰绰有余，真正要看的是 VPS 每月流量额度：按「标准」档每天用 3 小时算，一个月约 400 GB 出站。德州到弗吉尼亚往返约 35–45 ms，中转比直连多出的主要就是这一段。</p>
+    </div>
+    <div class="box">
+      <h3>安全设计</h3>
+      <ul>
+        <li>设备密码只在手机和电脑两端用来派生密钥，服务器拿不到。连接时用这把密钥给双方的 DTLS 证书指纹签名，VPS 即使被入侵也冒充不了任何一端、解不开画面。扫码绑定（M2）就是把这把密钥直接传给手机。</li>
+        <li>服务器有访问口令，陌生设备无法登记。</li>
+        <li>TURN 凭证每次连接临时签发、12 小时过期，别人拿到也没法长期用你的 VPS 跑流量。</li>
+        <li>画面和操作是 DTLS-SRTP 端到端加密，VPS 只看到密文。</li>
+        <li>仓库公开，但 VPS 地址、口令、密钥只写在本机不入库的配置文件里，提交前还有钩子检查，防止误传。</li>
+        <li>电脑端可选「已绑定设备直接连」或「每次在电脑上点同意」。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="ios">
+  <div class="sec-head"><span class="idx">4</span><h2>iOS 排版</h2>
+    <p class="muted">底部三个标签：设备、文件、我的。会话中只留一个悬浮球，其余都收进控制中心。按 iPhone 17 竖屏设计，iPad 暂不单独做两栏布局。</p></div>
+
+  <div class="shots">
+    <!-- A 设备首页 -->
+    <div class="shot w-phone">
+      <h3>设备首页</h3>
+      <div class="phone" aria-label="设备首页线框图">
+        <div class="sb"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="pb">
+          <div class="bigt"><span>设备</span><span class="ico">＋</span></div>
+          <div class="srv"><span class="dot"></span>服务器已连接 · 38 ms</div>
+          <div class="card">
+            <div class="desk"><span class="mw" style="left:14%;top:18%;width:46%;height:52%"></span><span class="mw" style="left:52%;top:34%;width:36%;height:44%"></span></div>
+            <div class="row"><span class="nm">家里电脑</span><span style="display:flex;gap:4px"><span class="chip">在线</span><span class="chip line">P2P</span></span></div>
+            <div class="row" style="padding-top:0"><span class="muted" style="font-size:9.5px">文件 · 观看 · 更多</span><span class="btn">进入桌面</span></div>
+          </div>
+          <div class="card">
+            <div class="row"><span class="nm">书房工作站</span><span class="chip off">离线</span></div>
+            <div class="row" style="padding-top:0"><span class="muted" style="font-size:9.5px">上次在线 昨天 23:10</span><span class="btn ghost">远程开机</span></div>
+          </div>
+          <span class="lbl">最近连接</span>
+          <div class="list">
+            <div><span>家里电脑 · 显示屏 1</span><span class="v">今天 08:12</span></div>
+            <div><span>家里电脑 · 文件传输</span><span class="v">昨天</span></div>
+          </div>
+        </div>
+        <div class="tabbar"><span class="on"><i></i>设备</span><span><i></i>文件</span><span><i></i>我的</span></div>
+      </div>
+      <ol>
+        <li>右上「＋」：扫码绑定、输入设备 ID。</li>
+        <li>服务器状态条，点进去看延迟测速。</li>
+        <li>在线设备卡片带画面预览和当前线路（P2P / 中转 / 局域网）。</li>
+        <li>离线设备的主按钮变成「远程开机」。</li>
+      </ol>
+    </div>
+
+    <!-- B 设备主页 -->
+    <div class="shot w-phone">
+      <h3>设备主页</h3>
+      <div class="phone" aria-label="设备主页线框图">
+        <div class="sb"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="pb">
+          <div class="nav"><span>‹</span><span>家里电脑</span><span class="chip">在线</span><span class="sp"></span><span class="muted">···</span></div>
+          <div class="prev desk"><span class="mw" style="left:10%;top:12%;width:50%;height:56%"></span><span class="mw" style="left:46%;top:30%;width:42%;height:46%"></span><span class="enter">进入桌面 ›</span></div>
+          <div class="acts"><span><i></i>文件传输</span><span><i></i>观看模式</span><span><i></i>终端</span><span><i></i>更多</span></div>
+          <div class="list">
+            <div><span>连接线路</span><span class="v">自动 · P2P 28 ms ›</span></div>
+            <div><span>默认画质</span><span class="v">高清 1440p 60 帧 ›</span></div>
+          </div>
+          <div class="hrow"><span class="lbl">快速启动</span><span class="muted" style="font-size:9.5px">管理</span></div>
+          <div class="apps">
+            <span><i>E</i>Edge</span><span><i>C</i>VS Code</span><span><i>S</i>Steam</span><span><i>F</i>资源管理器</span>
+            <span><i>W</i>微信</span><span><i>P</i>PowerShell</span><span><i>O</i>OBS</span><span class="add"><i>＋</i>添加</span>
+          </div>
+          <div class="hrow" style="font-size:10px;color:var(--muted)"><span>锁屏</span><span>重启</span><span>关机</span><span>定时关机</span></div>
+        </div>
+      </div>
+      <ol>
+        <li>大预览图，点「进入桌面」开始远控。</li>
+        <li>四个常用入口；「更多」里是设备详情、端口映射、唤醒设置。</li>
+        <li>快速启动：点图标在电脑上打开该程序并直接进入画面。</li>
+        <li>电源操作放最底，全部二次确认。</li>
+      </ol>
+    </div>
+
+    <!-- F 我的 -->
+    <div class="shot w-phone">
+      <h3>我的 / 设置</h3>
+      <div class="phone" aria-label="我的页面线框图">
+        <div class="sb"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="pb">
+          <div class="bigt"><span>我的</span></div>
+          <div class="note" style="font-size:10px;padding:6px 9px">App 签名还剩 <b>2 天</b>到期 · 查看续签方法 ›</div>
+          <span class="lbl">服务器</span>
+          <div class="list">
+            <div><span>地址</span><span class="v mono">relay.你的域名</span></div>
+            <div><span>状态</span><span class="v">已连接 · 38 ms</span></div>
+            <div><span>默认线路</span><span class="v">自动 ›</span></div>
+          </div>
+          <span class="lbl">远控</span>
+          <div class="list">
+            <div><span>默认操控方式</span><span class="v">触控板模式 ›</span></div>
+            <div><span>默认画质</span><span class="v">高清 ›</span></div>
+            <div><span>蜂窝网络下画质</span><span class="v">省流 ›</span></div>
+            <div><span>手势说明</span><span class="v">›</span></div>
+          </div>
+          <span class="lbl">安全</span>
+          <div class="list">
+            <div><span>Face ID 保护开机密码</span><span class="v">已开启</span></div>
+            <div><span>已绑定设备</span><span class="v">3 台 ›</span></div>
+          </div>
+        </div>
+        <div class="tabbar"><span><i></i>设备</span><span><i></i>文件</span><span class="on"><i></i>我的</span></div>
+      </div>
+      <ol>
+        <li>签名快到期时顶部出现提醒条（免费签名特有）。</li>
+        <li>服务器地址与口令首次扫码自动填好。</li>
+        <li>蜂窝网络单独设画质，避免流量超支。</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="shots">
+    <!-- C 会话 + 控制中心 -->
+    <div class="shot w-wide">
+      <h3>会话中 + 控制中心（横屏）</h3>
+      <div class="scrollx">
+      <div class="land" aria-label="远控会话与控制中心线框图">
+        <div class="desk"><span class="mw" style="left:8%;top:10%;width:34%;height:58%"></span><span class="mw" style="left:30%;top:24%;width:22%;height:46%"></span><div class="taskbar"><i></i><i></i><i></i><i></i><i></i></div></div>
+        <span class="stat">P2P · 28 ms · 1440p60 · 17.6 Mbps</span>
+        <span class="ball" title="悬浮球"></span>
+        <div class="cc">
+          <div class="hrow"><b style="font-size:12px">控制中心</b><span class="muted">家里电脑 · 00:12:31</span></div>
+          <div class="quick"><span>键盘</span><span>麦克风</span><span>小窗</span><span class="red">断开</span></div>
+          <div class="cc-tabs"><span>操作</span><span class="on">画面</span><span>键鼠</span><span>安全</span><span>网络</span></div>
+          <div class="kv"><span class="lbl">画质</span><div class="seg"><span>省流</span><span>标准</span><span class="on">高清</span><span>超清</span><span>自定义</span></div></div>
+          <div class="kv"><span class="lbl">帧率上限</span><div class="seg"><span>30</span><span class="on">60</span><span>90</span><span>120</span><span>144</span></div></div>
+          <div class="kv"><span class="lbl">分辨率</span><div class="seg"><span>跟随电脑</span><span class="on">匹配本机（超级屏）</span></div></div>
+          <div class="kv"><span class="lbl">显示屏</span><div class="seg"><span class="on">屏幕 1</span><span>屏幕 2</span><span>虚拟屏</span></div></div>
+        </div>
+      </div>
+      </div>
+      <ol>
+        <li>左上角网络状态可设为常驻或隐藏。</li>
+        <li>悬浮球可拖动、自动贴边，点开控制中心，长按直接呼出键盘。</li>
+        <li>顶部快捷栏放最常用的 4 个动作，可自定义。</li>
+        <li>五个分页：<b>操作</b>（触控板/触屏切换、Ctrl+Alt+Del、任务管理器、显示桌面、电源）、<b>画面</b>、<b>键鼠</b>（按键映射方案、灵敏度、按键替代、手柄）、<b>安全</b>（剪贴板同步、静音、防窥、结束后锁屏）、<b>网络</b>（线路切换、详细统计）。</li>
+        <li>竖屏时控制中心改为底部抽屉。</li>
+      </ol>
+    </div>
+
+    <!-- D 键盘 -->
+    <div class="shot w-wide">
+      <h3>键盘面板</h3>
+      <div class="scrollx">
+      <div class="land" aria-label="键盘面板线框图">
+        <div class="desk"><span class="mw" style="left:20%;top:6%;width:56%;height:36%"></span></div>
+        <span class="stat">中转 · 64 ms</span>
+        <div class="kbd">
+          <div class="kbd-tabs"><span>输入法</span><span class="on">快捷键</span><span>电脑键盘</span></div>
+          <div class="keys">
+            <span>复制<small>Ctrl+C</small></span><span>粘贴<small>Ctrl+V</small></span><span>撤销<small>Ctrl+Z</small></span><span>全选<small>Ctrl+A</small></span>
+            <span>切换窗口<small>Alt+Tab</small></span><span>显示桌面<small>Win+D</small></span><span>截图<small>Win+Shift+S</small></span><span>任务管理器<small>Ctrl+Shift+Esc</small></span>
+          </div>
+          <div class="mods"><span>Esc</span><span>Tab</span><span class="on">Ctrl</span><span>Shift</span><span>Alt</span><span>Win</span><span>←</span><span>↑</span><span>↓</span><span>→</span></div>
+        </div>
+      </div>
+      </div>
+      <ol>
+        <li>三页：系统输入法（打中文）、快捷键、完整电脑键盘（含 F1–F12）。</li>
+        <li>底部修饰键常驻，点一下锁定（高亮），再点其他键组成组合键。</li>
+        <li>键盘弹出时画面自动上移，保证光标处可见。</li>
+      </ol>
+    </div>
+
+    <!-- E 按键映射编辑 -->
+    <div class="shot w-wide">
+      <h3>游戏按键映射编辑</h3>
+      <div class="scrollx">
+      <div class="land" aria-label="游戏按键映射编辑器线框图">
+        <div class="desk"></div>
+        <span class="vk" style="left:7%;top:44%;width:72px;height:72px;font-size:10px">W A S D</span>
+        <span class="vk sel" style="right:22%;bottom:30%;width:40px;height:40px">Space</span>
+        <span class="vk" style="right:10%;bottom:44%;width:34px;height:34px">左键</span>
+        <span class="vk" style="right:30%;bottom:52%;width:30px;height:30px">R</span>
+        <span class="vk" style="right:16%;bottom:64%;width:30px;height:30px">宏 1</span>
+        <span class="vk" style="left:36%;top:12%;width:30px;height:30px">Tab</span>
+        <div class="props"><b>Space</b><span class="muted">大小</span><div class="bar"><b style="width:55%"></b></div><span class="muted">不透明度</span><div class="bar"><b style="width:70%"></b></div><span class="muted">按下后：单击 / 按住</span></div>
+        <div class="palette"><span class="on">单键</span><span>组合键</span><span>宏</span><span>摇杆</span><span>轮盘</span><span>功能夹</span><span>右键模式</span><span>保存</span></div>
+      </div>
+      </div>
+      <ol>
+        <li>底部工具条选按键类型，点画面放置，拖动调整位置。</li>
+        <li>选中的按键在右上角调大小、透明度、触发方式。</li>
+        <li>方案按游戏保存，可导出 JSON 分享或备份。</li>
+      </ol>
+    </div>
+  </div>
+
+  <h3>手势</h3>
+  <div class="tbl">
+  <table>
+    <thead><tr><th>手势</th><th>触控板模式（默认）</th><th>触屏模式</th></tr></thead>
+    <tbody>
+      <tr><th>单指点按</th><td>在指针位置左键单击</td><td>在手指位置左键单击</td></tr>
+      <tr><th>单指滑动</th><td>移动指针（相对移动，带加速）</td><td>按住左键拖动</td></tr>
+      <tr><th>点按后再按住拖动</th><td>按住左键拖动（选文字、拖窗口）</td><td>同单指滑动</td></tr>
+      <tr><th>双指点按</th><td>右键</td><td>右键</td></tr>
+      <tr><th>双指上下滑</th><td>滚轮</td><td>滚轮</td></tr>
+      <tr><th>双指捏合</th><td>本地放大画面，看小字</td><td>本地放大画面</td></tr>
+      <tr><th>三指点按</th><td>弹出键盘</td><td>弹出键盘</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="win">
+  <div class="sec-head"><span class="idx">5</span><h2>Windows 排版</h2>
+    <p class="muted">主窗口以「本机能不能被连」为中心；被控时在屏幕上给出明确提示；平时只在托盘里。</p></div>
+
+  <div class="shots">
+    <div class="shot w-wide">
+      <h3>主窗口</h3>
+      <div class="scrollx">
+      <div class="win" aria-label="Windows 主窗口线框图">
+        <div class="win-tb"><span>咫尺远程</span><span class="ctl"><span>—</span><span>□</span><span>×</span></span></div>
+        <div class="win-body">
+          <div class="side"><span class="on">设备</span><span>远程协助</span><span>文件传输</span><span class="bottom">设置</span></div>
+          <div class="main">
+            <div class="me">
+              <div><div class="cap">本机设备 ID</div><div class="big">318 274 905</div></div>
+              <div><div class="cap">临时验证码 · 每次连接后刷新</div><div class="big">k7p2qd <span class="muted" style="font-size:11px;font-family:var(--sans)">刷新 · 隐藏</span></div></div>
+              <div style="text-align:right"><div class="cap">允许远程控制本机</div><span class="toggle"></span></div>
+              <div style="grid-column:1/-1;display:flex;gap:14px;align-items:center;font-size:10.5px;color:var(--muted)"><span style="display:flex;gap:6px;align-items:center"><span class="dot"></span>服务器已连接 · 32 ms</span><span>中转可用</span><span>编码器：NVENC H.264 / H.265</span><span style="margin-left:auto;color:var(--accent)">扫码绑定手机 ›</span></div>
+            </div>
+            <div class="hrow"><b>我的设备</b><span class="muted" style="font-size:10px">3 台</span></div>
+            <div class="devs">
+              <div class="card"><div class="row"><span class="nm">iPhone 16 Pro</span><span class="chip">在线</span></div><div class="row" style="padding-top:0"><span class="muted" style="font-size:9.5px">主控端 · 上次 08:12</span></div></div>
+              <div class="card"><div class="row"><span class="nm">iPad Air</span><span class="chip off">离线</span></div><div class="row" style="padding-top:0"><span class="muted" style="font-size:9.5px">主控端</span></div></div>
+              <div class="card"><div class="desk"></div><div class="row"><span class="nm">书房工作站</span><span class="btn">连接</span></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+      <ol>
+        <li>顶部「本机」卡片：设备 ID、临时验证码（给别人协助用）、被控总开关、服务器与编码器状态、扫码绑定入口。</li>
+        <li>下方是同一服务器上的其他设备；另一台 Windows 也能直接点「连接」（M5）。</li>
+        <li>设置分页：通用、被控（确认方式、结束后锁屏、静音、画质上限）、安全（已绑定设备、自动解锁授权）、服务器（地址、口令、线路、测速）、显示（超级屏、防窥）、文件（接收目录）、关于（版本、日志导出）。</li>
+      </ol>
+    </div>
+
+    <div class="shot w-wide">
+      <h3>被控时的电脑屏幕</h3>
+      <div class="scrollx">
+      <div class="hostbar" aria-label="被控提示条与托盘菜单线框图">
+        <div class="desk"><span class="mw" style="left:6%;top:24%;width:40%;height:60%"></span></div>
+        <div class="hb"><span class="dot"></span><span>iPhone 16 Pro 正在控制此电脑</span><span class="time">00:12:31</span><span class="muted">防窥</span><span class="x">断开</span></div>
+        <div class="tray">
+          <span class="hd">咫尺远程 · 服务器已连接</span>
+          <span class="warnv">正在被 iPhone 16 Pro 控制 · 断开</span>
+          <span>允许远程控制 ✓</span>
+          <span>打开主界面</span>
+          <span>退出</span>
+        </div>
+      </div>
+      </div>
+      <ol>
+        <li>屏幕顶部居中的提示条：谁在控制、已控制多久、一键防窥、一键断开。开防窥后电脑屏幕变黑，提示条随之隐藏。</li>
+        <li>托盘菜单随时能断开或关闭被控功能。</li>
+        <li>有新设备请求连接（选了「每次确认」或是临时验证码）时，弹出确认窗，30 秒不处理自动拒绝。</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="sideload">
+  <div class="sec-head"><span class="idx">6</span><h2>没有开发者账号怎么装到 iPhone 上</h2>
+    <p class="muted">编译和签名分开做：GitHub Actions 的 macOS 机器编译出未签名的 .ipa，再用你自己的免费 Apple ID 签名安装。全程不需要 Mac。</p></div>
+
+  <div class="tbl">
+  <table>
+    <thead><tr><th>方式</th><th>需要什么</th><th>续签</th><th>适合</th></tr></thead>
+    <tbody>
+      <tr><th>Sideloadly</th><td>Windows 电脑，首次用数据线</td><td>每 7 天手动重签一次</td><td>最简单，开发阶段先用它</td></tr>
+      <tr><th>AltStore + AltServer</th><td>Windows 上常驻 AltServer</td><td>手机和电脑在同一 Wi-Fi 时自动续签</td><td>人经常在电脑旁边</td></tr>
+      <tr><th>SideStore</th><td>首次用电脑做一次配对</td><td>之后在手机上自己续签，不需要电脑</td><td>人经常不在电脑旁，长期使用推荐</td></tr>
+      <tr><th>TrollStore</th><td>只支持旧版 iOS</td><td>永久有效</td><td>iPhone 17 出厂就是 iOS 26，用不了</td></tr>
+      <tr><th>Safari 网页版</th><td>不需要安装</td><td>不需要</td><td>签名过期时应急</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="two">
+    <div class="box">
+      <h3>免费签名的限制，方案已避开</h3>
+      <ul>
+        <li>签出来的 App 7 天后打不开，需要续签；同一时间最多装 3 个自签 App。</li>
+        <li>每 7 天最多注册 10 个 App ID，所以 App 不拆分扩展。</li>
+        <li>iOS 16 起要在「设置 → 隐私与安全性」里打开开发者模式。</li>
+        <li>不能用推送、iCloud、Network Extension。方案里没有用到这些，被控提醒改为 App 内提示。</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>编译</h3>
+      <ul>
+        <li>仓库公开时 GitHub Actions 的 macOS 构建免费；私有仓库每月免费额度约 200 分钟 macOS 时间，一次构建大约 10–15 分钟。</li>
+        <li>每次推送代码自动出一个 .ipa 附件，下载后拖进签名工具即可。</li>
+        <li>以后如果买了开发者账号，可以直接改成 1 年签名或 TestFlight，代码不用动。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="road">
+  <div class="sec-head"><span class="idx">7</span><h2>开发路线</h2>
+    <p class="muted">每个阶段结束都有能实际用的东西。先用电脑浏览器验证链路，避免一开始就被 iOS 签名卡住。</p></div>
+  <div class="road">
+    <div>
+      <div class="ms"><span class="ph m1">M1</span><h3>链路打通</h3></div>
+      <ul><li>VPS 中转服务（信令 + TURN）与一键部署脚本</li><li>Windows 被控引擎最小版：采集、NVENC H.264、键鼠注入，先以普通进程运行</li><li>一个测试网页，用电脑浏览器连</li></ul>
+      <p class="acc"><b>验收：</b>浏览器强制经 VPS 中转连上电脑，1080p 60 帧可操作，测出端到端延迟。</p>
+    </div>
+    <div>
+      <div class="ms"><span class="ph">M2</span><h3>iOS 能用</h3></div>
+      <ul><li>Flutter App：设备首页、设备主页、会话、控制中心、键盘、手势、设置</li><li>扫码绑定、分步连接进度、网络状态、断线重连</li><li>GitHub Actions 出 .ipa，Sideloadly 装机</li></ul>
+      <p class="acc"><b>验收：</b>iPhone 在蜂窝网络下经 VPS 中转，连续操作电脑 30 分钟不断线。</p>
+    </div>
+    <div>
+      <div class="ms"><span class="ph">M3</span><h3>日常办公</h3></div>
+      <ul><li>系统服务化（锁屏、UAC 可操作）与自动解锁</li><li>声音、多显示器、剪贴板、文件传输、观看模式</li><li>电源操作、外接键鼠、按键替代</li></ul>
+      <p class="acc"><b>验收：</b>电脑锁屏状态下能远程解锁、传文件、关机。</p>
+    </div>
+    <div>
+      <div class="ms"><span class="ph">M4</span><h3>游戏体验</h3></div>
+      <ul><li>H.265、超级屏（虚拟显示器 120 Hz）、防窥模式</li><li>按键映射编辑器、手柄直通、快速启动</li><li>卡顿诊断与自动降档</li></ul>
+      <p class="acc"><b>验收：</b>iPad 上 120 帧玩一款 PC 游戏，延迟与 UU 体感接近。</p>
+    </div>
+    <div>
+      <div class="ms"><span class="ph">M5</span><h3>扩展</h3></div>
+      <ul><li>远程终端、端口映射、远程开机、手机麦克风、小窗</li><li>Safari 网页版、Windows 主控、远程协助（ID + 验证码）</li></ul>
+      <p class="acc"><b>验收：</b>按需逐项完成。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 8 ============ -->
+<section id="ask">
+  <div class="sec-head"><span class="idx">8</span><h2>已确认</h2></div>
+  <ol class="qs">
+    <li><div><b>VPS 在弗吉尼亚，2 Gbps。</b><span class="why-q">中转档位不受带宽限制，默认开到「高清」；流量额度在 App 的网络页里显示累计用量。手机平时在哪没说，按在美国境内设计。</span></div></li>
+    <li><div><b>iPhone 17，不单独做 iPad 布局。</b><span class="why-q">超级屏默认匹配 2622×1206 / 120 Hz；默认解码 H.265，AV1 留作可选；TrollStore 不可用，先用 Sideloadly，长期用 SideStore。</span></div></li>
+    <li><div><b>没有 Mac，仓库公开。</b><span class="why-q">iOS 包全靠 GitHub Actions 免费编译。VPS 信息不入库，见安全设计。</span></div></li>
+    <li><div><b>办公和游戏并重。</b><span class="why-q">按 M3 办公、M4 游戏的顺序做，两边都要达到验收标准。</span></div></li>
+    <li><div><b>名字：咫尺远程（zhichi）。</b><span class="why-q">原暂名「近屏」与国家领导人的名字同音，在国内平台上容易被屏蔽，弃用。</span></div></li>
+  </ol>
+</section>
+
+<footer>分析对象：网易 UU远程 Android 4.49.0 官方渠道包，仅做静态拆包与官网、App Store 公开资料整理。本方案自研实现，不使用其代码、名称与美术资源。</footer>
+</div>

@@ -1,0 +1,18 @@
+{
+  "domain": "your.domain.example",
+  "public_ip": "",
+  "tls": "acme",
+  "acme_email": "",
+  "cert_dir": "/var/lib/zhichi/certs",
+  "listen": ":443",
+  "http_listen": ":80",
+  "token": "运行 zhichi-server -init 或 install-server.sh 自动生成",
+  "turn": {
+    "port": 3478,
+    "tls_port": 5349,
+    "relay_min": 49160,
+    "relay_max": 49200,
+    "secret": "自动生成",
+    "ttl_hours": 12
+  }
+}
