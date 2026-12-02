@@ -18,7 +18,11 @@ type Rect struct{ Left, Top, Right, Bottom int32 }
 func (r Rect) W() int32 { return r.Right - r.Left }
 func (r Rect) H() int32 { return r.Bottom - r.Top }
 
-func OutputRect(int) (Rect, error) { return Rect{0, 0, 1920, 1080}, errors.New("仅支持 Windows") }
+func Output(int) (Rect, int, error) {
+	return Rect{0, 0, 1920, 1080}, 60, errors.New("仅支持 Windows")
+}
+
+func CursorPos() (x, y int32, ok bool) { return 0, 0, false }
 
 type Injector struct{}
 

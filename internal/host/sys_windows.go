@@ -13,14 +13,16 @@ import (
 )
 
 var (
-	user32                         = syscall.NewLazyDLL("user32.dll")
-	procSendInput                  = user32.NewProc("SendInput")
-	procGetSystemMetrics           = user32.NewProc("GetSystemMetrics")
-	procSetProcessDpiAwarenessCtx  = user32.NewProc("SetProcessDpiAwarenessContext")
-	procSetProcessDPIAware         = user32.NewProc("SetProcessDPIAware")
-	dxgi                           = syscall.NewLazyDLL("dxgi.dll")
-	procCreateDXGIFactory1         = dxgi.NewProc("CreateDXGIFactory1")
-	iidIDXGIFactory1               = syscall.GUID{Data1: 0x770aae78, Data2: 0xf26f, Data3: 0x4dba, Data4: [8]byte{0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87}}
+	user32                        = syscall.NewLazyDLL("user32.dll")
+	procSendInput                 = user32.NewProc("SendInput")
+	procGetSystemMetrics          = user32.NewProc("GetSystemMetrics")
+	procSetProcessDpiAwarenessCtx = user32.NewProc("SetProcessDpiAwarenessContext")
+	procSetProcessDPIAware        = user32.NewProc("SetProcessDPIAware")
+	procEnumDisplaySettingsW      = user32.NewProc("EnumDisplaySettingsW")
+	procGetCursorPos              = user32.NewProc("GetCursorPos")
+	dxgi                          = syscall.NewLazyDLL("dxgi.dll")
+	procCreateDXGIFactory1        = dxgi.NewProc("CreateDXGIFactory1")
+	iidIDXGIFactory1              = syscall.GUID{Data1: 0x770aae78, Data2: 0xf26f, Data3: 0x4dba, Data4: [8]byte{0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87}}
 )
 
 func hideWindow(cmd *exec.Cmd) {
@@ -51,21 +53,30 @@ func vcall(obj unsafe.Pointer, idx int, args ...uintptr) int32 {
 	return int32(r)
 }
 
-// OutputRect 取默认显卡第 idx 个输出在虚拟桌面上的位置，和 ffmpeg ddagrab 的 output_idx 一一对应。
-func OutputRect(idx int) (Rect, error) {
+// Output 取默认显卡第 idx 个输出在虚拟桌面上的位置和刷新率，和 ffmpeg ddagrab 的 output_idx 一一对应。
+func Output(idx int) (Rect, int, error) {
+	r, name, err := outputDesc(idx)
+	if err != nil {
+		return r, 60, err
+	}
+	return r, refreshRate(name), nil
+}
+
+func outputDesc(idx int) (Rect, [32]uint16, error) {
+	var none [32]uint16
 	var factory unsafe.Pointer
 	if hr, _, _ := procCreateDXGIFactory1.Call(uintptr(unsafe.Pointer(&iidIDXGIFactory1)), uintptr(unsafe.Pointer(&factory))); int32(hr) < 0 {
-		return Rect{}, fmt.Errorf("CreateDXGIFactory1: 0x%08x", uint32(hr))
+		return Rect{}, none, fmt.Errorf("CreateDXGIFactory1: 0x%08x", uint32(hr))
 	}
 	defer vcall(factory, 2) // Release
 	var adapter unsafe.Pointer
 	if hr := vcall(factory, 12, 0, uintptr(unsafe.Pointer(&adapter))); hr < 0 { // EnumAdapters1
-		return Rect{}, fmt.Errorf("EnumAdapters1: 0x%08x", uint32(hr))
+		return Rect{}, none, fmt.Errorf("EnumAdapters1: 0x%08x", uint32(hr))
 	}
 	defer vcall(adapter, 2)
 	var output unsafe.Pointer
 	if hr := vcall(adapter, 7, uintptr(idx), uintptr(unsafe.Pointer(&output))); hr < 0 { // EnumOutputs
-		return Rect{}, fmt.Errorf("显示器 %d 不存在（EnumOutputs 0x%08x）", idx, uint32(hr))
+		return Rect{}, none, fmt.Errorf("显示器 %d 不存在（EnumOutputs 0x%08x）", idx, uint32(hr))
 	}
 	defer vcall(output, 2)
 	var desc struct {
@@ -76,9 +87,30 @@ func OutputRect(idx int) (Rect, error) {
 		Monitor  uintptr
 	}
 	if hr := vcall(output, 7, uintptr(unsafe.Pointer(&desc))); hr < 0 { // GetDesc
-		return Rect{}, fmt.Errorf("GetDesc: 0x%08x", uint32(hr))
+		return Rect{}, none, fmt.Errorf("GetDesc: 0x%08x", uint32(hr))
 	}
-	return desc.R, nil
+	return desc.R, desc.Name, nil
+}
+
+// refreshRate 读显示器当前刷新率，取不到按 60。
+func refreshRate(name [32]uint16) int {
+	var dm [220]byte // DEVMODEW
+	binary.LittleEndian.PutUint16(dm[68:], uint16(len(dm)))
+	const enumCurrent = 0xFFFFFFFF
+	if r, _, _ := procEnumDisplaySettingsW.Call(uintptr(unsafe.Pointer(&name[0])), enumCurrent, uintptr(unsafe.Pointer(&dm[0]))); r == 0 {
+		return 60
+	}
+	if hz := int(binary.LittleEndian.Uint32(dm[184:])); hz > 1 { // dmDisplayFrequency
+		return hz
+	}
+	return 60
+}
+
+// CursorPos 返回鼠标在虚拟桌面上的物理像素坐标。
+func CursorPos() (x, y int32, ok bool) {
+	var pt struct{ X, Y int32 }
+	r, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
+	return pt.X, pt.Y, r != 0
 }
 
 func metric(i int) int32 {

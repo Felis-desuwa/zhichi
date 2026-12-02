@@ -9,6 +9,10 @@
 //	host   → viewer  offer{sid, sdp, mac}       mac   = Sign(key, "offer", sid, nonce, fingerprint)
 //	viewer → host    answer{sid, sdp, mac}      mac   = Sign(key, "answer", sid, nonce, fingerprint)
 //	两边互发 cand{sid, cand}，任一方 bye{sid} 结束
+//
+// 主控端 hello 里的 id 是本机安装 ID（随机生成），服务器把它带进发给被控端的 connect，
+// 被控端据此在同一主控端重连成功后关掉它留下的旧会话。
+// ping{nonce} → pong{nonce} 由服务器直接回复，用于显示到服务器的延迟。
 package proto
 
 import "encoding/json"
@@ -30,6 +34,8 @@ const (
 	TCand      = "cand"
 	TDeny      = "deny"
 	TBye       = "bye"
+	TPing      = "ping"
+	TPong      = "pong"
 )
 
 // 角色
@@ -63,6 +69,10 @@ type Msg struct {
 	ICE     []ICEServer     `json:"ice,omitempty"`
 	Devices []Device        `json:"devices,omitempty"`
 	Err     string          `json:"err,omitempty"`
+	// auth 里附带主控端想要的帧率和码率，被控端第一次启动编码就用它，省一次重启。
+	// 不在签名范围内：服务器改了也只影响画质。
+	FPS  int `json:"fps,omitempty"`
+	Kbps int `json:"kbps,omitempty"`
 }
 
 type ICEServer struct {

@@ -25,6 +25,7 @@ type Config struct {
 	GOPSeconds  int    `json:"gop_seconds"`  // 关键帧间隔
 	NVENCPreset string `json:"nvenc_preset"` // p1(最快)…p7(最好)
 	Inject      *bool  `json:"inject"`       // 是否注入键鼠，默认 true
+	Notice      *bool  `json:"notice"`       // 被控时屏幕顶部显示提示条，默认 true
 }
 
 func LoadConfig(path string) (*Config, error) {
@@ -73,6 +74,8 @@ func (c *Config) defaults() {
 }
 
 func (c *Config) InjectEnabled() bool { return c.Inject == nil || *c.Inject }
+
+func (c *Config) NoticeEnabled() bool { return c.Notice == nil || *c.Notice }
 
 func (c *Config) Validate() error {
 	switch {

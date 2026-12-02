@@ -29,7 +29,7 @@ type client struct {
 	send chan []byte
 	ip   string
 	role string
-	id   string // host: 设备 ID
+	id   string // host: 设备 ID；viewer: 安装 ID
 	name string
 	once sync.Once
 }
@@ -217,7 +217,7 @@ func (h *Hub) hello(c *client, m *proto.Msg) bool {
 		c.sendMsg(proto.Msg{T: proto.TWelcome, Ver: proto.Version})
 		h.broadcastDevices()
 	case proto.RoleViewer:
-		c.role, c.name = proto.RoleViewer, trim(m.Name, 40)
+		c.role, c.id, c.name = proto.RoleViewer, trim(m.ID, 64), trim(m.Name, 40)
 		h.mu.Lock()
 		h.viewers[c] = struct{}{}
 		h.mu.Unlock()
@@ -311,6 +311,8 @@ func (h *Hub) route(c *client, m *proto.Msg) {
 		h.connect(c, m)
 	case m.T == proto.TDevices && c.role == proto.RoleViewer:
 		c.sendMsg(proto.Msg{T: proto.TDevices, Devices: h.deviceList()})
+	case m.T == proto.TPing:
+		c.sendMsg(proto.Msg{T: proto.TPong, Nonce: trim(m.Nonce, 32)})
 	case m.SID != "":
 		h.forward(c, m)
 	default:
@@ -337,7 +339,7 @@ func (h *Hub) connect(v *client, m *proto.Msg) {
 
 	// 每个会话两端各发一份临时 TURN 凭证
 	v.sendMsg(proto.Msg{T: proto.TSession, SID: s.sid, ID: host.id, Name: host.name, Mode: mode, ICE: h.iceServers()})
-	host.sendMsg(proto.Msg{T: proto.TConnect, SID: s.sid, Name: v.name, Mode: mode, ICE: h.iceServers()})
+	host.sendMsg(proto.Msg{T: proto.TConnect, SID: s.sid, ID: v.id, Name: v.name, Mode: mode, ICE: h.iceServers()})
 	log.Printf("会话 %s: %s → %s 模式 %s", s.sid, v.ip, host.id, mode)
 }
 
@@ -362,7 +364,7 @@ func (h *Hub) forward(c *client, m *proto.Msg) {
 	if !allowed[m.T] {
 		return
 	}
-	out := proto.Msg{T: m.T, SID: m.SID, Nonce: m.Nonce, Proof: m.Proof, SDP: m.SDP, MAC: m.MAC, Cand: m.Cand, Err: m.Err}
+	out := proto.Msg{T: m.T, SID: m.SID, Nonce: m.Nonce, Proof: m.Proof, SDP: m.SDP, MAC: m.MAC, Cand: m.Cand, Err: m.Err, FPS: m.FPS, Kbps: m.Kbps}
 	to.sendMsg(out)
 	if m.T == proto.TBye || m.T == proto.TDeny {
 		h.mu.Lock()

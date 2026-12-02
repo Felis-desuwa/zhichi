@@ -1,0 +1,79 @@
+# 自动编译：iOS 安装包（未签名，用 Sideloadly 自签安装）和 Windows / Linux 程序。
+# 打 v 开头的 tag 时把产物发到 Release。这里不涉及任何 VPS 信息。
+name: 编译
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # 只有打 tag 发 Release 时用到
+
+jobs:
+  go:
+    name: 服务端与被控端
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: 交叉编译
+        run: |
+          mkdir -p dist
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags '-s -w' -o dist/ ./cmd/zhichi-host ./cmd/zhichi-probe
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o dist/zhichi-server-linux-amd64 ./cmd/zhichi-server
+          cp deploy/install-server.sh dist/
+          ls -lh dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zhichi-bin-${{ github.run_number }}
+          path: dist/
+          retention-days: 30
+      - name: 发布 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+
+  ios:
+    name: iOS 安装包
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - name: 编译（不签名）
+        run: flutter build ios --release --no-codesign --build-number ${{ github.run_number }}
+      - name: 打包 IPA
+        run: |
+          rm -rf Payload && mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry zhichi.ipa Payload
+          ls -lh zhichi.ipa
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zhichi-ipa-${{ github.run_number }}
+          path: app/zhichi.ipa
+          retention-days: 30
+      - name: 发布 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: app/zhichi.ipa

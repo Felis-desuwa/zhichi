@@ -11,8 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/pion/webrtc/v4"
 )
 
 // M1 的采集编码交给 FFmpeg 子进程：ddagrab（DXGI 桌面复制，帧留在显存）→ 硬件编码 → RTP 发到本机 UDP，
@@ -71,8 +69,14 @@ type Encoder struct {
 	once   sync.Once
 }
 
-// StartEncoder 启动 ffmpeg 并把 RTP 包写进 track。ffmpeg 意外退出时调用 onExit。
-func StartEncoder(cfg *Config, enc string, track *webrtc.TrackLocalStaticRTP, onExit func(error)) (*Encoder, error) {
+// EncParams 是可以在会话中途调整的编码参数（改了要重启 ffmpeg）。
+type EncParams struct {
+	FPS  int
+	Kbps int
+}
+
+// StartEncoder 启动 ffmpeg，把每个 RTP 包交给 sink（sink 不能持有这块内存）。ffmpeg 意外退出时调用 onExit。
+func StartEncoder(cfg *Config, enc string, p EncParams, sink func([]byte), onExit func(error)) (*Encoder, error) {
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		return nil, err
@@ -80,7 +84,7 @@ func StartEncoder(cfg *Config, enc string, track *webrtc.TrackLocalStaticRTP, on
 	conn.SetReadBuffer(8 << 20) // 4K 关键帧一次几百个包，缓冲给足避免本机丢包
 	port := conn.LocalAddr().(*net.UDPAddr).Port
 
-	args := ffmpegArgs(cfg, enc, port)
+	args := ffmpegArgs(cfg, enc, p, port)
 	cmd := exec.Command(cfg.FFmpeg, args...)
 	hideWindow(cmd)
 	e := &Encoder{cmd: cmd, conn: conn, stderr: &tail{max: 4096}, done: make(chan struct{})}
@@ -89,7 +93,7 @@ func StartEncoder(cfg *Config, enc string, track *webrtc.TrackLocalStaticRTP, on
 		conn.Close()
 		return nil, fmt.Errorf("启动 ffmpeg: %w", err)
 	}
-	log.Printf("编码开始: %s %s %dfps %dkbps", enc, cfg.Source, cfg.FPS, cfg.BitrateKbps)
+	log.Printf("编码开始: %s %s %dfps %dkbps", enc, cfg.Source, p.FPS, p.Kbps)
 
 	go func() {
 		buf := make([]byte, 1600)
@@ -99,9 +103,7 @@ func StartEncoder(cfg *Config, enc string, track *webrtc.TrackLocalStaticRTP, on
 				return
 			}
 			e.bytes.Add(int64(n))
-			if _, err := track.Write(buf[:n]); err != nil && !errors.Is(err, net.ErrClosed) {
-				// 对端还没就绪时会报错，忽略
-			}
+			sink(buf[:n])
 		}
 	}()
 	go func() {
@@ -136,8 +138,8 @@ func (e *Encoder) Stop() {
 	})
 }
 
-func ffmpegArgs(cfg *Config, enc string, port int) []string {
-	fps, br := cfg.FPS, cfg.BitrateKbps
+func ffmpegArgs(cfg *Config, enc string, p EncParams, port int) []string {
+	fps, br := p.FPS, p.Kbps
 	gop := fmt.Sprint(fps * cfg.GOPSeconds)
 	rate := fmt.Sprintf("%dk", br)
 	// 码率缓冲只留约 2 帧，避免编码器攒数据造成延迟

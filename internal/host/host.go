@@ -2,8 +2,11 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"log"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,6 +19,8 @@ type Host struct {
 	key     []byte
 	encoder string
 	rect    Rect
+	hz      int
+	notice  *Notice
 
 	mu        sync.Mutex
 	sig       *sigclient.Client
@@ -24,12 +29,16 @@ type Host struct {
 	lockUntil time.Time
 }
 
-func New(cfg *Config, encoder string, rect Rect) (*Host, error) {
+func New(cfg *Config, encoder string, rect Rect, hz int) (*Host, error) {
 	key, err := cfg.KeyBytes()
 	if err != nil {
 		return nil, err
 	}
-	return &Host{cfg: cfg, key: key, encoder: encoder, rect: rect, sessions: map[string]*Session{}}, nil
+	h := &Host{cfg: cfg, key: key, encoder: encoder, rect: rect, hz: hz, sessions: map[string]*Session{}}
+	if cfg.NoticeEnabled() {
+		h.notice = StartNotice(rect, func() { h.closeAll("电脑端断开了连接") })
+	}
+	return h, nil
 }
 
 // Run 一直保持在线，断线后指数退避重连。已建立的会话不受信令断线影响。
@@ -58,6 +67,11 @@ func (h *Host) Run(ctx context.Context) {
 		h.mu.Unlock()
 		log.Printf("与服务器断开，准备重连")
 	}
+	h.closeAll("被控端退出")
+	h.notice.Hide()
+}
+
+func (h *Host) closeAll(reason string) {
 	h.mu.Lock()
 	all := make([]*Session, 0, len(h.sessions))
 	for _, s := range h.sessions {
@@ -65,8 +79,29 @@ func (h *Host) Run(ctx context.Context) {
 	}
 	h.mu.Unlock()
 	for _, s := range all {
-		s.close("被控端退出")
+		s.close(reason)
 	}
+}
+
+// updateNotice 根据正在推流的会话刷新屏幕顶部的提示条。
+func (h *Host) updateNotice() {
+	if h.notice == nil {
+		return
+	}
+	h.mu.Lock()
+	var who []string
+	for _, s := range h.sessions {
+		if s.streaming() {
+			who = append(who, cmp.Or(s.peer, "主控端"))
+		}
+	}
+	h.mu.Unlock()
+	if len(who) == 0 {
+		h.notice.Hide()
+		return
+	}
+	slices.Sort(who)
+	h.notice.Show(strings.Join(slices.Compact(who), "、"))
 }
 
 func (h *Host) loop(ctx context.Context, c *sigclient.Client) {
@@ -106,12 +141,13 @@ func (h *Host) removeSession(sid string) {
 	h.mu.Lock()
 	delete(h.sessions, sid)
 	h.mu.Unlock()
+	h.updateNotice()
 }
 
 func (h *Host) handle(m proto.Msg) {
 	switch m.T {
 	case proto.TConnect:
-		s := &Session{h: h, sid: m.SID, mode: m.Mode, ice: m.ICE, nonce: proto.RandomHex(16), peer: m.Name, created: time.Now()}
+		s := &Session{h: h, sid: m.SID, mode: m.Mode, ice: m.ICE, nonce: proto.RandomHex(16), peer: m.Name, peerID: m.ID, created: time.Now()}
 		h.mu.Lock()
 		h.sessions[s.sid] = s
 		h.mu.Unlock()
@@ -127,6 +163,8 @@ func (h *Host) handle(m proto.Msg) {
 			return
 		}
 		s.authed = true
+		s.want = EncParams{FPS: m.FPS, Kbps: m.Kbps}
+		h.replaceOld(s)
 		if err := s.start(); err != nil {
 			log.Printf("会话 %s 建立失败: %v", s.sid, err)
 			h.deny(s, "被控端建立连接失败: "+err.Error())
@@ -181,6 +219,26 @@ func (h *Host) checkAuth(s *Session, proof string) bool {
 	log.Printf("会话 %s: 设备密码错误", s.sid)
 	h.deny(s, "设备密码错误")
 	return false
+}
+
+// replaceOld 关掉同一主控端之前留下的会话。手机切网络后旧连接要等 ICE 超时（约 30 秒）才断，
+// 这期间新旧两路编码会同时跑；认证通过后再关，别人拿不到密钥就踢不掉现有会话。
+func (h *Host) replaceOld(cur *Session) {
+	if cur.peerID == "" {
+		return
+	}
+	h.mu.Lock()
+	var old []*Session
+	for _, s := range h.sessions {
+		if s != cur && s.peerID == cur.peerID {
+			old = append(old, s)
+		}
+	}
+	h.mu.Unlock()
+	for _, s := range old {
+		log.Printf("会话 %s 被同一主控端的新会话 %s 替换", s.sid, cur.sid)
+		go s.close("被新连接替换")
+	}
 }
 
 func (h *Host) deny(s *Session, reason string) {
