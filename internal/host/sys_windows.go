@@ -6,8 +6,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"sync"
 	"syscall"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 )
@@ -20,6 +22,7 @@ var (
 	procSetProcessDPIAware        = user32.NewProc("SetProcessDPIAware")
 	procEnumDisplaySettingsW      = user32.NewProc("EnumDisplaySettingsW")
 	procGetCursorPos              = user32.NewProc("GetCursorPos")
+	procLockWorkStation           = user32.NewProc("LockWorkStation")
 	dxgi                          = syscall.NewLazyDLL("dxgi.dll")
 	procCreateDXGIFactory1        = dxgi.NewProc("CreateDXGIFactory1")
 	iidIDXGIFactory1              = syscall.GUID{Data1: 0x770aae78, Data2: 0xf26f, Data3: 0x4dba, Data4: [8]byte{0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87}}
@@ -51,6 +54,19 @@ func vcall(obj unsafe.Pointer, idx int, args ...uintptr) int32 {
 	fn := *(*uintptr)(unsafe.Add(vtbl, uintptr(idx)*unsafe.Sizeof(uintptr(0))))
 	r, _, _ := syscall.SyscallN(fn, append([]uintptr{uintptr(obj)}, args...)...)
 	return int32(r)
+}
+
+// Displays 列出默认显卡上的所有显示器，下标和 ffmpeg ddagrab 的 output_idx 一一对应。
+func Displays() []Display {
+	var ds []Display
+	for i := 0; i < 16; i++ {
+		r, hz, err := Output(i)
+		if err != nil {
+			break
+		}
+		ds = append(ds, Display{Rect: r, Hz: hz})
+	}
+	return ds
 }
 
 // Output 取默认显卡第 idx 个输出在虚拟桌面上的位置和刷新率，和 ffmpeg ddagrab 的 output_idx 一一对应。
@@ -184,23 +200,85 @@ func sendInputs[T mouseInput | keybdInput](in []T) {
 	procSendInput.Call(uintptr(len(in)), uintptr(unsafe.Pointer(&in[0])), unsafe.Sizeof(in[0]))
 }
 
+// Injector 在一个固定的系统线程上执行所有注入。agent 模式下这个线程跟着输入桌面走，
+// 锁屏、UAC 弹窗上也能操作（SendInput 只对调用线程所在的桌面生效）。
 type Injector struct {
 	rect    Rect
-	mu      sync.Mutex
 	keys    map[uint16]bool
 	buttons map[byte]bool
+	desk    uintptr // 注入线程当前挂着的桌面
+	gen     int64
+
+	mu     sync.RWMutex
+	ops    chan func()
+	closed bool
 }
 
 func NewInjector(r Rect) *Injector {
-	return &Injector{rect: r, keys: map[uint16]bool{}, buttons: map[byte]bool{}}
+	in := &Injector{rect: r, keys: map[uint16]bool{}, buttons: map[byte]bool{}, ops: make(chan func(), 2048)}
+	go in.loop()
+	return in
+}
+
+func (in *Injector) loop() {
+	runtime.LockOSThread() // 线程挂了桌面，不再还给调度器
+	in.gen = -1
+	defer func() { closeDesktop(in.desk) }()
+	for f := range in.ops {
+		if g := deskGen.Load(); g != in.gen {
+			in.syncDesktop()
+			in.gen = g
+		}
+		f()
+	}
+}
+
+// syncDesktop 把注入线程挂到当前输入桌面（只在 agent 模式下有意义）。只能在注入线程上调用。
+func (in *Injector) syncDesktop() {
+	if !AgentMode {
+		return
+	}
+	if h, err := attachInputDesktop(); err == nil {
+		closeDesktop(in.desk)
+		in.desk = h
+	}
+}
+
+// Do 在注入线程上执行 f，不等待完成。
+func (in *Injector) Do(f func()) bool {
+	in.mu.RLock()
+	defer in.mu.RUnlock()
+	if in.closed {
+		return false
+	}
+	in.ops <- f
+	return true
 }
 
 func (in *Injector) Handle(b []byte) {
 	if len(b) == 0 {
 		return
 	}
-	in.mu.Lock()
-	defer in.mu.Unlock()
+	cp := append([]byte(nil), b...)
+	f := func() { in.handle(cp) }
+	in.mu.RLock()
+	defer in.mu.RUnlock()
+	if in.closed {
+		return
+	}
+	if cp[0] == 0x01 || cp[0] == 0x02 {
+		select { // 鼠标移动来不及处理时丢掉，不能堵住按键
+		case in.ops <- f:
+		default:
+		}
+		return
+	}
+	in.ops <- f
+}
+
+func (in *Injector) SetRect(r Rect) { in.Do(func() { in.rect = r }) }
+
+func (in *Injector) handle(b []byte) {
 	le := binary.LittleEndian
 	switch b[0] {
 	case 0x01:
@@ -307,11 +385,59 @@ func (in *Injector) releaseAll() {
 	}
 }
 
-// ReleaseAll 在会话结束时调用，防止按键卡住。
-func (in *Injector) ReleaseAll() {
+// Close 松开所有按键并停止注入线程，会话结束时调用，防止按键卡住。
+func (in *Injector) Close() {
+	in.Do(in.releaseAll)
 	in.mu.Lock()
-	defer in.mu.Unlock()
-	in.releaseAll()
+	if !in.closed {
+		in.closed = true
+		close(in.ops)
+	}
+	in.mu.Unlock()
+}
+
+func (in *Injector) tap(sc uint16) {
+	in.key(sc, true)
+	in.key(sc, false)
+}
+
+// typeASCII 用扫描码输入美式键盘字符（锁屏密码框对 Unicode 注入支持不稳定），其余字符用 Unicode。
+func (in *Injector) typeASCII(s string) {
+	for _, r := range s {
+		sc, shift, ok := asciiScancode(r)
+		if !ok {
+			in.text(string(r))
+			continue
+		}
+		if shift {
+			in.key(0x2a, true)
+		}
+		in.tap(sc)
+		if shift {
+			in.key(0x2a, false)
+		}
+	}
+}
+
+// Unlock 在锁屏界面输入开机密码（或 PIN）：按一下 Ctrl 唤出密码框，清空后输入，回车。
+func (in *Injector) Unlock(pw string) {
+	in.Do(func() {
+		in.tap(0x1d)
+		time.Sleep(900 * time.Millisecond)
+		in.syncDesktop() // 封面收起后密码框可能在另一个桌面上
+		in.key(0x1d, true)
+		in.tap(0x1e) // Ctrl+A
+		in.key(0x1d, false)
+		in.tap(0x0e) // 退格
+		in.typeASCII(pw)
+		time.Sleep(80 * time.Millisecond)
+		in.tap(0x1c)
+	})
+}
+
+// LockScreen 锁定电脑。LockWorkStation 要在交互桌面的线程上调用，所以放到注入线程里。
+func (in *Injector) LockScreen() {
+	in.Do(func() { procLockWorkStation.Call() })
 }
 
 func pick(c bool, a, b uint32) uint32 {

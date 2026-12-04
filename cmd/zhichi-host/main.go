@@ -1,9 +1,12 @@
-// zhichi-host 是 Windows 被控端（M1：普通进程运行，M3 改为系统服务）。
+// zhichi-host 是 Windows 被控端。
 //
 //	zhichi-host -init                 生成 config/host.json（随机设备 ID）
 //	zhichi-host -set-password         设置设备密码（只保存派生密钥）
 //	zhichi-host -qr                   显示绑定二维码，手机扫码添加这台电脑
-//	zhichi-host                       上线等待连接
+//	zhichi-host                       以普通程序运行，上线等待连接
+//	zhichi-host -install              安装为系统服务（开机自启，能操作锁屏和 UAC），会弹 UAC 确认
+//	zhichi-host -uninstall            卸载系统服务
+//	zhichi-host -status               查看系统服务状态
 package main
 
 import (
@@ -31,7 +34,20 @@ func main() {
 	setPw := flag.Bool("set-password", false, "设置设备密码")
 	password := flag.String("password", "", "配合 -set-password，不填则从命令行读入")
 	showQR := flag.Bool("qr", false, "显示绑定二维码")
+	install := flag.Bool("install", false, "安装为系统服务")
+	uninstall := flag.Bool("uninstall", false, "卸载系统服务")
+	status := flag.Bool("status", false, "查看系统服务状态")
+	asService := flag.Bool("service", false, "由服务管理器调用，不要手动使用")
+	asAgent := flag.Bool("agent", false, "由系统服务拉起，不要手动使用")
+	resultFile := flag.String("result", "", "提权运行时把结果写到这个文件")
 	flag.Parse()
+
+	if abs, err := filepath.Abs(*cfgPath); err == nil {
+		*cfgPath = abs
+	}
+	if platformCommand(*cfgPath, cmdFlags{install: *install, uninstall: *uninstall, status: *status, service: *asService, agent: *asAgent, result: *resultFile}) {
+		return
+	}
 
 	switch {
 	case *doInit:
@@ -53,22 +69,27 @@ func main() {
 		log.Fatalf("配置: %v", err)
 	}
 	host.SetDPIAware()
+	release := waitSingleInstance()
+	defer release()
 
 	enc, err := host.PickEncoder(cfg.FFmpeg, cfg.Encoder)
 	if err != nil {
 		log.Fatalf("%v", err)
 	}
-	rect, hz, err := host.Output(cfg.Output)
-	if err != nil {
-		if cfg.Source != "test" {
-			log.Fatalf("显示器: %v", err)
-		}
-		log.Printf("显示器: %v（测试图案模式，忽略）", err)
+	displays := host.Displays()
+	if len(displays) == 0 && cfg.Source != "test" {
+		log.Fatalf("找不到显示器")
 	}
-	log.Printf("编码器 %s，采集 %s，显示器 %d 位置 (%d,%d) %dx%d %dHz",
-		enc, cfg.Source, cfg.Output, rect.Left, rect.Top, rect.W(), rect.H(), hz)
+	for i, d := range displays {
+		log.Printf("显示器 %d: (%d,%d) %dx%d %dHz", i, d.Left, d.Top, d.W(), d.H(), d.Hz)
+	}
+	capture := "ddagrab"
+	if cfg.Source != "test" {
+		capture = host.PickCapture(cfg.FFmpeg, cfg.Capture)
+	}
+	log.Printf("编码器 %s，采集 %s/%s，默认显示器 %d，系统服务模式 %v", enc, cfg.Source, capture, cfg.Output, host.AgentMode)
 
-	h, err := host.New(cfg, enc, rect, hz)
+	h, err := host.New(cfg, enc, capture, displays)
 	if err != nil {
 		log.Fatal(err)
 	}

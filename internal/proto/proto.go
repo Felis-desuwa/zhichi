@@ -73,7 +73,11 @@ type Msg struct {
 	// 不在签名范围内：服务器改了也只影响画质。
 	FPS  int `json:"fps,omitempty"`
 	Kbps int `json:"kbps,omitempty"`
+	// auth 里的会话用途：空 = 远程桌面，"file" = 只传文件 / 电源操作，不采集画面。
+	Purpose string `json:"purpose,omitempty"`
 }
+
+const PurposeFile = "file"
 
 type ICEServer struct {
 	URLs       []string `json:"urls"`

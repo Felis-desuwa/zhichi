@@ -56,12 +56,19 @@ class Settings {
   double scrollSpeed = 1.0;
   bool invertScroll = false;
   bool showNetBadge = true;
+  bool audio = true; // 电脑声音
+  bool clipSync = true; // 剪贴板同步
+  bool lockOnEnd = false; // 断开后锁定电脑
+  bool faceIdUnlock = true; // 远程解锁前先验证 Face ID
+  bool rctrlAsWin = false, raltAsEsc = false, cmdAsCtrl = false; // 外接键盘按键替代
 
   Map<String, dynamic> toJson() => {
         'server': server, 'deviceName': deviceName, 'installId': installId, 'defaultMode': defaultMode,
         'controlMode': controlMode, 'quality': quality, 'cellularQuality': cellularQuality,
         'customKbps': customKbps, 'fps': fps, 'sensitivity': sensitivity, 'scrollSpeed': scrollSpeed,
-        'invertScroll': invertScroll, 'showNetBadge': showNetBadge,
+        'invertScroll': invertScroll, 'showNetBadge': showNetBadge, 'audio': audio, 'clipSync': clipSync,
+        'lockOnEnd': lockOnEnd, 'faceIdUnlock': faceIdUnlock, 'rctrlAsWin': rctrlAsWin, 'raltAsEsc': raltAsEsc,
+        'cmdAsCtrl': cmdAsCtrl,
       };
 
   void fromJson(Map<String, dynamic> j) {
@@ -78,6 +85,13 @@ class Settings {
     scrollSpeed = (j['scrollSpeed'] ?? scrollSpeed).toDouble();
     invertScroll = j['invertScroll'] ?? invertScroll;
     showNetBadge = j['showNetBadge'] ?? showNetBadge;
+    audio = j['audio'] ?? audio;
+    clipSync = j['clipSync'] ?? clipSync;
+    lockOnEnd = j['lockOnEnd'] ?? lockOnEnd;
+    faceIdUnlock = j['faceIdUnlock'] ?? faceIdUnlock;
+    rctrlAsWin = j['rctrlAsWin'] ?? rctrlAsWin;
+    raltAsEsc = j['raltAsEsc'] ?? raltAsEsc;
+    cmdAsCtrl = j['cmdAsCtrl'] ?? cmdAsCtrl;
   }
 }
 
@@ -192,7 +206,22 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 电脑的开机密码（远程解锁用），只存在钥匙串里，用到时才读。
+  Future<String?> unlockPassword(String id) => _secure.read(key: 'unlockpw.$id');
+
+  Future<void> setUnlockPassword(String id, String? pw) async {
+    if (pw == null || pw.isEmpty) {
+      await _secure.delete(key: 'unlockpw.$id');
+    } else {
+      await _secure.write(key: 'unlockpw.$id', value: pw);
+    }
+    notifyListeners();
+  }
+
+  Future<bool> hasUnlockPassword(String id) async => (await unlockPassword(id))?.isNotEmpty ?? false;
+
   Future<void> removeDevice(String id) async {
+    await _secure.delete(key: 'unlockpw.$id');
     devices.removeWhere((d) => d.id == id);
     recents.removeWhere((r) => r.id == id);
     await forgetKey(id);

@@ -5,6 +5,8 @@ import '../../app_state.dart';
 import '../../core/input.dart';
 import '../../core/remote.dart';
 import '../../core/store.dart';
+import '../common.dart';
+import '../file_browser_page.dart';
 import '../gesture_help.dart';
 import 'controller.dart';
 import 'session_page.dart' show fmtDuration;
@@ -38,16 +40,17 @@ class ControlCenter extends StatelessWidget {
         borderRadius: portrait ? const BorderRadius.vertical(top: Radius.circular(18)) : const BorderRadius.horizontal(left: Radius.circular(18)),
         clipBehavior: Clip.antiAlias,
         child: DefaultTabController(
-          length: 4,
+          length: 5,
           child: Column(children: [
             _header(context),
             _quickRow(),
-            const TabBar(tabs: [Tab(text: '操作'), Tab(text: '画面'), Tab(text: '键鼠'), Tab(text: '网络')], dividerHeight: 0.5),
+            const TabBar(tabs: [Tab(text: '操作'), Tab(text: '画面'), Tab(text: '键鼠'), Tab(text: '安全'), Tab(text: '网络')], dividerHeight: 0.5),
             Expanded(
               child: TabBarView(children: [
                 _OpsTab(c: c, onResetZoom: onResetZoom),
                 _VideoTab(c: c),
                 _InputTab(c: c),
+                _SafetyTab(c: c),
                 _NetTab(c: c),
               ]),
             ),
@@ -174,8 +177,28 @@ class _OpsTab extends StatelessWidget {
             act('松开所有键', '按键卡住时用', c.releaseAll),
             act('复位缩放', '画面恢复原大小', onResetZoom),
           ]),
-          const SizedBox(height: 8),
-          const Text('Ctrl+Alt+Del、锁屏界面操作需要被控端以系统服务运行（M3）。', style: TextStyle(fontSize: 11.5, color: Colors.white54)),
+        ]),
+        _Section('电脑', [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            act('Ctrl+Alt+Del', '安全选项', c.sendSAS),
+            act('解锁电脑', c.locked ? '当前在锁屏' : '锁屏时用', () async {
+              final pw = await getUnlockPassword(context, c.device.id);
+              if (pw != null) c.unlock(pw);
+            }),
+            act('锁屏', 'Win+L', () => c.power('lock')),
+            act('重启', '强制关闭程序', () async {
+              if (await confirmPower(context, 'restart')) c.power('restart');
+            }),
+            act('关机', '强制关闭程序', () async {
+              if (await confirmPower(context, 'shutdown')) c.power('shutdown');
+            }),
+            act('文件传输', '浏览电脑文件', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FileBrowserPage(deviceId: c.device.id)))),
+          ]),
+          if (!c.agent && c.info.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text('被控端是以普通程序运行的：锁屏界面、UAC 弹窗、解锁和 Ctrl+Alt+Del 不可用。在电脑上运行 zhichi-host -install 改成系统服务。',
+                style: TextStyle(fontSize: 11.5, color: Colors.white54)),
+          ],
         ]),
         const SizedBox(height: 16),
       ]),
@@ -241,6 +264,17 @@ class _VideoTab extends StatelessWidget {
             if (presetById(c.quality).maxFps != null)
               Text('省流档最高 ${presetById(c.quality).maxFps} 帧', style: const TextStyle(fontSize: 11.5, color: Colors.white54)),
           ]),
+          if (c.displays.length > 1)
+            _Section('显示器', [
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final d in c.displays)
+                  ChoiceChip(
+                    label: Text('屏幕 ${(d['i'] as num).toInt() + 1}${d['primary'] == true ? '（主）' : ''} ${d['w']}×${d['h']}'),
+                    selected: c.display == (d['i'] as num).toInt(),
+                    onSelected: (_) => c.setDisplay((d['i'] as num).toInt()),
+                  ),
+              ]),
+            ]),
           _Section('电脑屏幕', [
             Text(
               c.info.isEmpty
@@ -249,7 +283,7 @@ class _VideoTab extends StatelessWidget {
               style: const TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 4),
-            const Text('多显示器切换、跟随手机分辨率（超级屏）在后续版本提供。', style: TextStyle(fontSize: 11.5, color: Colors.white54)),
+            const Text('跟随手机分辨率（超级屏）在后续版本提供。', style: TextStyle(fontSize: 11.5, color: Colors.white54)),
           ]),
           const SizedBox(height: 16),
         ]);
@@ -301,9 +335,70 @@ class _InputTabState extends State<_InputTab> {
           },
         ),
       ]),
+      _Section('按键替代（外接键盘）', [
+        for (final (label, get, setv) in [
+          ('右 Ctrl 当作 Win 键', () => s.rctrlAsWin, (bool v) => s.rctrlAsWin = v),
+          ('右 Alt 当作 Esc 键', () => s.raltAsEsc, (bool v) => s.raltAsEsc = v),
+          ('⌘ Command 当作 Ctrl（Mac 键盘）', () => s.cmdAsCtrl, (bool v) => s.cmdAsCtrl = v),
+        ])
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(label, style: const TextStyle(fontSize: 14)),
+            value: get(),
+            onChanged: (v) {
+              setState(() => setv(v));
+              app.store.saveSettings();
+            },
+          ),
+        const Text('iOS 会拦截 Win（⌘）键组合，用这些替代键发给电脑。', style: TextStyle(fontSize: 11.5, color: Colors.white54)),
+      ]),
       _Section('手势', [const GestureTable(dense: true)]),
       const SizedBox(height: 16),
     ]);
+  }
+}
+
+class _SafetyTab extends StatelessWidget {
+  const _SafetyTab({required this.c});
+  final SessionController c;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final o = c.opts;
+        Widget sw(String title, String sub, bool v, SessionOptions Function(bool) f) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(title, style: const TextStyle(fontSize: 14)),
+              subtitle: Text(sub, style: const TextStyle(fontSize: 11.5)),
+              value: v,
+              onChanged: (x) => c.setOpts(f(x)),
+            );
+        return ListView(children: [
+          _Section('会话', [
+            sw('观看模式', '只看画面，不发送任何键鼠操作', o.viewOnly, (x) => o.copyWith(viewOnly: x)),
+            sw('电脑声音', '把电脑正在播放的声音传到手机', o.audio, (x) => o.copyWith(audio: x)),
+            sw('剪贴板同步', '电脑上复制的文字自动出现在手机剪贴板', o.clip, (x) => o.copyWith(clip: x)),
+            if (o.clip)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.content_paste_go, size: 18),
+                  label: const Text('把手机剪贴板发到电脑'),
+                  onPressed: () async {
+                    final ok = await c.pushClipboard();
+                    c.toast(ok ? '已发到电脑，在电脑上 Ctrl+V 粘贴' : '手机剪贴板里没有文字');
+                  },
+                ),
+              ),
+            sw('断开后锁定电脑', '结束远控时自动锁屏，防止别人看到', o.lockOnEnd, (x) => o.copyWith(lockOnEnd: x)),
+          ]),
+          const SizedBox(height: 16),
+        ]);
+      },
+    );
   }
 }
 

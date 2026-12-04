@@ -79,5 +79,13 @@
 	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>远程解锁电脑前验证是你本人</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>选择照片和视频传到电脑</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 </dict>
 </plist>

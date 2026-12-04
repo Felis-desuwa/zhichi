@@ -15,34 +15,132 @@ import (
 )
 
 type Host struct {
-	cfg     *Config
-	key     []byte
-	encoder string
-	rect    Rect
-	hz      int
-	notice  *Notice
+	cfg      *Config
+	key      []byte
+	encoder  string
+	capture  string    // ddagrab 或 gdigrab
+	displays []Display // 可采集的显示器，下标就是 ddagrab 的 output_idx
+	notice   *Notice
+	clip     *clipboard
 
 	mu        sync.Mutex
+	desktop   string // 当前输入桌面
+	locked    bool   // 控制台会话已锁定
 	sig       *sigclient.Client
 	sessions  map[string]*Session
 	fails     int
 	lockUntil time.Time
 }
 
-func New(cfg *Config, encoder string, rect Rect, hz int) (*Host, error) {
+func New(cfg *Config, encoder, capture string, displays []Display) (*Host, error) {
 	key, err := cfg.KeyBytes()
 	if err != nil {
 		return nil, err
 	}
-	h := &Host{cfg: cfg, key: key, encoder: encoder, rect: rect, hz: hz, sessions: map[string]*Session{}}
-	if cfg.NoticeEnabled() {
-		h.notice = StartNotice(rect, func() { h.closeAll("电脑端断开了连接") })
+	if len(displays) == 0 {
+		displays = []Display{{Rect: Rect{0, 0, 1920, 1080}, Hz: 60}}
 	}
+	h := &Host{cfg: cfg, key: key, encoder: encoder, capture: capture, displays: displays, sessions: map[string]*Session{}, desktop: InputDesktop()}
+	if cfg.NoticeEnabled() {
+		h.notice = StartNotice(h.display(cfg.Output).Rect, func() { h.closeAll("电脑端断开了连接") })
+	}
+	h.clip = startClipboard(h.onClipboard)
 	return h, nil
+}
+
+// display 返回第 i 个显示器，越界时返回第一个。
+func (h *Host) display(i int) Display {
+	if i >= 0 && i < len(h.displays) {
+		return h.displays[i]
+	}
+	return h.displays[0]
+}
+
+func (h *Host) currentDesktop() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.desktop
+}
+
+func (h *Host) isLocked() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.locked || h.desktop != "Default"
+}
+
+// watchDesktop 每 0.4 秒看一次输入桌面，锁屏、解锁、UAC 弹窗时通知所有会话。
+func (h *Host) watchDesktop(ctx context.Context) {
+	t := time.NewTicker(400 * time.Millisecond)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		d, lk := InputDesktop(), SessionLocked()
+		h.mu.Lock()
+		changed := d != h.desktop || lk != h.locked
+		h.desktop, h.locked = d, lk
+		var all []*Session
+		if changed {
+			for _, s := range h.sessions {
+				all = append(all, s)
+			}
+		}
+		h.mu.Unlock()
+		if !changed {
+			continue
+		}
+		deskGen.Add(1)
+		log.Printf("输入桌面 %s，锁定 %v", d, lk)
+		for _, s := range all {
+			go s.onDesktop(d, lk)
+		}
+	}
+}
+
+// onClipboard 电脑剪贴板变了，发给开了剪贴板同步的会话。
+func (h *Host) onClipboard(text string) {
+	h.mu.Lock()
+	var to []*Session
+	for _, s := range h.sessions {
+		if o := s.getOpts(); o.Clip && !s.isFile() {
+			to = append(to, s)
+		}
+	}
+	h.mu.Unlock()
+	for _, s := range to {
+		s.sendCtl(map[string]any{"t": "clip", "text": text})
+	}
+}
+
+func (h *Host) clipSet(text string) { h.clip.Set(text) }
+
+// clipSendCurrent 刚打开剪贴板同步时，把电脑上现有的内容发一次。
+func (h *Host) clipSendCurrent(s *Session) {
+	go func() {
+		if t, ok := h.clip.Get(); ok {
+			s.sendCtl(map[string]any{"t": "clip", "text": t})
+		}
+	}()
+}
+
+// otherStreaming 表示除 s 以外还有别的远程桌面会话在推流（决定结束时要不要锁屏）。
+func (h *Host) otherStreaming(s *Session) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, o := range h.sessions {
+		if o != s && !o.isFile() && o.streaming() {
+			return true
+		}
+	}
+	return false
 }
 
 // Run 一直保持在线，断线后指数退避重连。已建立的会话不受信令断线影响。
 func (h *Host) Run(ctx context.Context) {
+	go h.watchDesktop(ctx)
 	backoff := time.Second
 	for ctx.Err() == nil {
 		c, err := sigclient.Dial(ctx, h.cfg.Server, proto.Msg{Role: proto.RoleHost, Token: h.cfg.Token, ID: h.cfg.DeviceID, Name: h.cfg.Name})
@@ -92,7 +190,11 @@ func (h *Host) updateNotice() {
 	var who []string
 	for _, s := range h.sessions {
 		if s.streaming() {
-			who = append(who, cmp.Or(s.peer, "主控端"))
+			n := cmp.Or(s.peer, "主控端")
+			if s.isFile() {
+				n += "（传文件）"
+			}
+			who = append(who, n)
 		}
 	}
 	h.mu.Unlock()
@@ -164,6 +266,7 @@ func (h *Host) handle(m proto.Msg) {
 		}
 		s.authed = true
 		s.want = EncParams{FPS: m.FPS, Kbps: m.Kbps}
+		s.purpose = m.Purpose
 		h.replaceOld(s)
 		if err := s.start(); err != nil {
 			log.Printf("会话 %s 建立失败: %v", s.sid, err)
@@ -230,7 +333,7 @@ func (h *Host) replaceOld(cur *Session) {
 	h.mu.Lock()
 	var old []*Session
 	for _, s := range h.sessions {
-		if s != cur && s.peerID == cur.peerID {
+		if s != cur && s.peerID == cur.peerID && s.purpose == cur.purpose {
 			old = append(old, s)
 		}
 	}

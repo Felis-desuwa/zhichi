@@ -364,7 +364,7 @@ func (h *Hub) forward(c *client, m *proto.Msg) {
 	if !allowed[m.T] {
 		return
 	}
-	out := proto.Msg{T: m.T, SID: m.SID, Nonce: m.Nonce, Proof: m.Proof, SDP: m.SDP, MAC: m.MAC, Cand: m.Cand, Err: m.Err, FPS: m.FPS, Kbps: m.Kbps}
+	out := proto.Msg{T: m.T, SID: m.SID, Nonce: m.Nonce, Proof: m.Proof, SDP: m.SDP, MAC: m.MAC, Cand: m.Cand, Err: m.Err, FPS: m.FPS, Kbps: m.Kbps, Purpose: m.Purpose}
 	to.sendMsg(out)
 	if m.T == proto.TBye || m.T == proto.TDeny {
 		h.mu.Lock()

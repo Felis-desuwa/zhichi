@@ -4,6 +4,7 @@ package host
 
 import (
 	"errors"
+	"io"
 	"os/exec"
 )
 
@@ -28,4 +29,18 @@ type Injector struct{}
 
 func NewInjector(Rect) *Injector { return &Injector{} }
 func (*Injector) Handle([]byte)  {}
-func (*Injector) ReleaseAll()    {}
+func (*Injector) Close()         {}
+func (*Injector) Do(func()) bool { return false }
+func (*Injector) SetRect(Rect)   {}
+func (*Injector) Unlock(string)  {}
+func (*Injector) LockScreen()    {}
+
+func InputDesktop() string { return "Default" }
+
+func SessionLocked() bool { return false }
+
+func startOnDesktop(string, []string, string, io.Writer) (proc, error) {
+	return nil, errors.New("仅支持 Windows")
+}
+
+func Displays() []Display { return []Display{{Rect: Rect{0, 0, 1920, 1080}, Hz: 60}} }

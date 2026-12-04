@@ -12,6 +12,7 @@ import '../../app_state.dart';
 import '../../core/input.dart';
 import '../../core/remote.dart';
 import '../../core/store.dart';
+import '../common.dart';
 import 'control_center.dart';
 import 'controller.dart';
 import 'gestures.dart';
@@ -45,6 +46,7 @@ class _SessionPageState extends State<SessionPage> implements GestureSink {
   final _rootFocus = FocusNode();
   bool _resetting = false;
   Timer? _tick;
+  StreamSubscription<String>? _toastSub;
 
   @override
   void initState() {
@@ -53,6 +55,12 @@ class _SessionPageState extends State<SessionPage> implements GestureSink {
     c.addListener(_onChange);
     c.renderer.onResize = _onVideoResize;
     c.init();
+    _toastSub = c.toasts.stream.listen((m) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(m), behavior: SnackBarBehavior.floating, width: 420, duration: const Duration(seconds: 3)));
+    });
     _hud = false;
     _text.addListener(_onText);
     _setOrientation(false);
@@ -67,6 +75,7 @@ class _SessionPageState extends State<SessionPage> implements GestureSink {
   @override
   void dispose() {
     _tick?.cancel();
+    _toastSub?.cancel();
     c.removeListener(_onChange);
     c.dispose();
     _text.dispose();
@@ -221,8 +230,17 @@ class _SessionPageState extends State<SessionPage> implements GestureSink {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (!c.isLive) return KeyEventResult.ignored;
-    final sc = hidToScancode(e.physicalKey.usbHidUsage);
+    var sc = hidToScancode(e.physicalKey.usbHidUsage);
     if (sc == null) return KeyEventResult.ignored;
+    // 按键替代：iOS 会拦截 ⌘（Win）组合，用别的键代替
+    final st = app.store.settings;
+    if (st.rctrlAsWin && sc == Sc.rctrl) {
+      sc = Sc.win;
+    } else if (st.raltAsEsc && sc == Sc.ralt) {
+      sc = Sc.esc;
+    } else if (st.cmdAsCtrl && (sc == Sc.win || sc == Sc.rwin)) {
+      sc = Sc.ctrl;
+    }
     if (e is KeyDownEvent || e is KeyRepeatEvent) {
       c.rawKey(sc, true);
     } else if (e is KeyUpEvent) {
@@ -344,7 +362,8 @@ class _SessionPageState extends State<SessionPage> implements GestureSink {
               if (app.store.settings.showNetBadge && c.isLive) _netBadge(mq),
               if (_hud && c.isLive) _hudPanel(mq),
               if (c.phase == Phase.reconnecting) _reconnectBanner(mq),
-              if (c.hostError != null && c.isLive) _hostErrorBanner(mq),
+              if (c.hostError != null && c.isLive && !c.locked) _hostErrorBanner(mq),
+              if (c.isLive && c.locked) _lockedBanner(mq),
               if (c.isLive || c.phase == Phase.reconnecting) _floatBall(box.biggest, mq),
               if (_kbOpen)
                 Positioned(
@@ -406,7 +425,7 @@ class _SessionPageState extends State<SessionPage> implements GestureSink {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.circle, size: 7, color: color),
             const SizedBox(width: 5),
-            Text('$label · ${s?.rtt.round() ?? '-'} ms$res · ${(s?.mbps ?? 0).toStringAsFixed(1)} Mbps',
+            Text('${c.opts.viewOnly ? '观看 · ' : ''}$label · ${s?.rtt.round() ?? '-'} ms$res · ${(s?.mbps ?? 0).toStringAsFixed(1)} Mbps',
                 style: const TextStyle(color: Colors.white, fontSize: 11, fontFeatures: [FontFeature.tabularFigures()])),
           ]),
         ),
@@ -453,6 +472,39 @@ class _SessionPageState extends State<SessionPage> implements GestureSink {
               Text('${c.message.isEmpty ? '网络中断' : c.message}，正在重连${c.attempt > 1 ? '（第 ${c.attempt} 次）' : ''}…',
                   style: const TextStyle(color: Colors.white, fontSize: 13)),
             ]),
+          ),
+        ),
+      );
+
+  /// 电脑在锁屏 / UAC 安全桌面：系统服务模式下能直接解锁，普通模式下提示安装服务。
+  Widget _lockedBanner(MediaQueryData mq) => Positioned(
+        bottom: mq.padding.bottom + 12,
+        left: 0,
+        right: 0,
+        child: Center(
+          child: Material(
+            color: Colors.black87,
+            borderRadius: BorderRadius.circular(22),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.lock_outline, color: Colors.white, size: 18),
+                const SizedBox(width: 8),
+                Text(c.agent ? '电脑在锁屏或安全桌面' : '电脑已锁屏：被控端需以系统服务运行才能操作',
+                    style: const TextStyle(color: Colors.white, fontSize: 13)),
+                if (c.agent) ...[
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: () async {
+                      final pw = await getUnlockPassword(context, c.device.id);
+                      if (pw != null) c.unlock(pw);
+                    },
+                    child: const Text('解锁'),
+                  ),
+                  TextButton(onPressed: c.sendSAS, child: const Text('Ctrl+Alt+Del')),
+                ],
+              ]),
+            ),
           ),
         ),
       );

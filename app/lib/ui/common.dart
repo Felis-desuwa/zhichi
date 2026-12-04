@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../core/auth.dart';
+import '../core/unlock.dart';
 import 'session/session_page.dart';
 
 String fmtId(String id) => id.replaceAllMapped(RegExp(r'(\d{3})(?=\d)'), (m) => '${m[1]} ');
@@ -167,4 +168,108 @@ Future<T?> pickOne<T>(BuildContext context, String title, List<(T, String, Strin
       ]),
     ),
   );
+}
+
+// ---------- M3：远程解锁、电源操作 ----------
+
+/// 取出解锁用的开机密码：钥匙串里有就先过 Face ID；没有就让用户输入，可选保存。
+Future<String?> getUnlockPassword(BuildContext context, String deviceId) async {
+  final saved = await app.store.hasUnlockPassword(deviceId);
+  if (saved) {
+    final pw = await obtainUnlockPassword(app.store, deviceId);
+    if (pw == null && context.mounted) snack(context, '身份验证没有通过');
+    return pw;
+  }
+  if (!context.mounted) return null;
+  return askUnlockPassword(context, deviceId);
+}
+
+/// 输入（并可保存）电脑的开机密码。
+Future<String?> askUnlockPassword(BuildContext context, String deviceId) {
+  final ctl = TextEditingController();
+  var save = true;
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => AlertDialog(
+        title: const Text('电脑开机密码'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TextField(controller: ctl, autofocus: true, obscureText: true, decoration: const InputDecoration(labelText: 'Windows 登录密码或 PIN')),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: save,
+            onChanged: (v) => set(() => save = v!),
+            title: const Text('保存到钥匙串', style: TextStyle(fontSize: 14)),
+            subtitle: const Text('下次用 Face ID 验证后自动填写', style: TextStyle(fontSize: 12)),
+          ),
+          const Text('密码只存在这台 iPhone 上，经端到端加密的连接发给电脑，服务器看不到。', style: TextStyle(fontSize: 12)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(
+            onPressed: () async {
+              final pw = ctl.text;
+              if (pw.isEmpty) return;
+              if (save) await app.store.setUnlockPassword(deviceId, pw);
+              if (ctx.mounted) Navigator.pop(ctx, pw);
+            },
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+const powerLabels = {'lock': '锁屏', 'restart': '重启', 'shutdown': '关机', 'cancel': '取消定时关机'};
+
+Future<bool> confirmPower(BuildContext context, String op, {int delay = 0}) async {
+  if (op == 'lock' || op == 'cancel') return true;
+  final what = delay > 0 ? '${delay ~/ 60} 分钟后${powerLabels[op]}' : '立即${powerLabels[op]}';
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('$what？'),
+      content: Text(delay > 0 ? '到时会强制关闭电脑上的程序，未保存的内容会丢失。可以随时取消。' : '会强制关闭电脑上的程序，未保存的内容会丢失。关机后要等电脑再次开机才能连接。'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+        FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red), onPressed: () => Navigator.pop(ctx, true), child: Text(powerLabels[op]!)),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+/// 选择定时关机的时间（秒）。
+Future<int?> pickShutdownDelay(BuildContext context) => pickOne<int>(context, '定时关机', [
+      (15 * 60, '15 分钟后', null),
+      (30 * 60, '30 分钟后', null),
+      (60 * 60, '1 小时后', null),
+      (2 * 3600, '2 小时后', null),
+    ], -1);
+
+/// 不进桌面，直接对电脑做电源操作（走只传文件的轻量连接）。
+Future<void> quickPower(BuildContext context, String deviceId, String op, {int delay = 0}) async {
+  if (!await confirmPower(context, op, delay: delay) || !context.mounted) return;
+  final c = app.files.conn(deviceId)..acquire();
+  try {
+    final r = await runBusy(context, '正在连接电脑…', () => c.request({'t': 'power', 'op': op, 'delay': delay}, 'power'));
+    if (r != null && context.mounted) snack(context, (r['msg'] ?? '').toString());
+  } finally {
+    c.release();
+  }
+}
+
+/// 不进桌面，直接远程解锁。
+Future<void> quickUnlock(BuildContext context, String deviceId) async {
+  final pw = await getUnlockPassword(context, deviceId);
+  if (pw == null || !context.mounted) return;
+  final c = app.files.conn(deviceId)..acquire();
+  try {
+    final r = await runBusy(context, '正在解锁…', () => c.request({'t': 'unlock', 'pw': pw}, 'unlock', timeout: const Duration(seconds: 20)));
+    if (r != null && context.mounted) snack(context, (r['msg'] ?? '').toString());
+  } finally {
+    c.release();
+  }
 }

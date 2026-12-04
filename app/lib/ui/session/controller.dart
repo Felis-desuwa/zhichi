@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
@@ -12,6 +13,15 @@ import '../../core/signal.dart';
 import '../../core/store.dart';
 
 enum Phase { connecting, live, reconnecting, failed, ended }
+
+/// 主控端随时可改的会话选项，发给被控端的 opts 消息。
+class SessionOptions {
+  final bool viewOnly, clip, audio, lockOnEnd;
+  const SessionOptions({this.viewOnly = false, this.clip = true, this.audio = true, this.lockOnEnd = false});
+  SessionOptions copyWith({bool? viewOnly, bool? clip, bool? audio, bool? lockOnEnd}) => SessionOptions(
+      viewOnly: viewOnly ?? this.viewOnly, clip: clip ?? this.clip, audio: audio ?? this.audio, lockOnEnd: lockOnEnd ?? this.lockOnEnd);
+  Map<String, dynamic> toJson() => {'view': viewOnly, 'clip': clip, 'audio': audio, 'lockOnEnd': lockOnEnd};
+}
 
 /// 修饰键：点一下锁定一次（下个键用完即松开），再点一下常按，再点一下关闭。
 enum ModState { off, once, locked }
@@ -110,10 +120,17 @@ class SessionController extends ChangeNotifier with WidgetsBindingObserver {
       },
       onLive: () {
         if (_rs != rs) return;
+        final first = liveSince == null && _accum == Duration.zero;
         phase = Phase.live;
         attempt = 0;
         message = '';
         liveSince = DateTime.now();
+        sendOpts();
+        if (opts.audio && !kIsWeb) Helper.setSpeakerphoneOn(true).catchError((_) {});
+        if (first && cellular) {
+          final mb = encParams.kbps * 60 / 8 / 1000;
+          toast('正在使用蜂窝网络，当前画质每分钟约 ${mb.toStringAsFixed(0)} MB');
+        }
         _notify();
       },
       onFail: (msg, isFatal) {
@@ -195,6 +212,8 @@ class SessionController extends ChangeNotifier with WidgetsBindingObserver {
       case 'info':
         info = m;
         hostError = null;
+        desktop = (m['desktop'] ?? desktop).toString();
+        _locked = m['locked'] == true;
       case 'cursor':
         // 手机这边刚操作过就不跟随，避免和自己发出的移动打架
         if (m['in'] == true && DateTime.now().millisecondsSinceEpoch - _lastLocalInput > 400) {
@@ -202,10 +221,88 @@ class SessionController extends ChangeNotifier with WidgetsBindingObserver {
         }
       case 'error':
         hostError = (m['msg'] ?? '').toString();
+      case 'desktop':
+        desktop = (m['name'] ?? 'Default').toString();
+        _locked = m['locked'] == true;
+        if (!locked) hostError = null;
+      case 'unlock':
+      case 'power':
+        toast((m['msg'] ?? (m['ok'] == true ? '完成' : '失败')).toString());
+      case 'clip':
+        final text = (m['text'] ?? '').toString();
+        if (opts.clip && text.isNotEmpty && text != _lastClip) {
+          _lastClip = text;
+          Clipboard.setData(ClipboardData(text: text));
+        }
+        return;
       default:
         return;
     }
     _notify();
+  }
+
+  // ---------- M3：会话选项、锁屏、电源、剪贴板、显示器 ----------
+
+  /// 被控端当前的输入桌面：Default 正常，Winlogon 表示锁屏、登录界面或 UAC 弹窗。
+  String desktop = 'Default';
+  bool _locked = false;
+
+  /// 电脑在锁屏（Win10/11 的锁屏封面在普通桌面上，要看被控端报的 locked）、登录界面或 UAC 弹窗。
+  bool get locked => _locked || desktop != 'Default';
+  bool get agent => info['agent'] == true;
+  String _lastClip = '';
+
+  late SessionOptions opts = SessionOptions(
+    audio: store.settings.audio,
+    clip: store.settings.clipSync,
+    lockOnEnd: store.settings.lockOnEnd,
+  );
+
+  /// 给界面显示的一次性提示。
+  final toasts = StreamController<String>.broadcast();
+  void toast(String msg) => toasts.add(msg);
+
+  void sendOpts() => _rs?.ctl({'t': 'opts', 'opts': opts.toJson()});
+
+  void setOpts(SessionOptions o) {
+    final audioChanged = o.audio != opts.audio;
+    opts = o;
+    store.settings
+      ..audio = o.audio
+      ..clipSync = o.clip
+      ..lockOnEnd = o.lockOnEnd;
+    store.saveSettings();
+    sendOpts();
+    if (audioChanged && o.audio && !kIsWeb) Helper.setSpeakerphoneOn(true).catchError((_) {});
+    final s = renderer.srcObject;
+    if (audioChanged && s != null) {
+      for (final t in s.getAudioTracks()) {
+        t.enabled = o.audio;
+      }
+    }
+    _notify();
+  }
+
+  List<Map<String, dynamic>> get displays => [for (final d in (info['displays'] as List? ?? [])) Map<String, dynamic>.from(d)];
+  int get display => (info['display'] as num?)?.toInt() ?? 0;
+  void setDisplay(int i) => _rs?.ctl({'t': 'display', 'i': i});
+
+  void sendSAS() => _rs?.ctl({'t': 'sas'});
+  void unlock(String pw) {
+    _rs?.ctl({'t': 'unlock', 'pw': pw});
+    toast('正在解锁…');
+  }
+
+  void power(String op, {int delay = 0}) => _rs?.ctl({'t': 'power', 'op': op, 'delay': delay});
+
+  /// 把手机剪贴板的文字发到电脑（iOS 会弹「允许粘贴」）。
+  Future<bool> pushClipboard() async {
+    final d = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = d?.text ?? '';
+    if (text.isEmpty) return false;
+    _lastClip = text;
+    _rs?.ctl({'t': 'clip', 'text': text});
+    return true;
   }
 
   void _onNetChange(List<ConnectivityResult> r) {
@@ -262,13 +359,17 @@ class SessionController extends ChangeNotifier with WidgetsBindingObserver {
 
   void _local() => _lastLocalInput = DateTime.now().millisecondsSinceEpoch;
 
+  bool get _viewOnly => opts.viewOnly;
+
   void moveTo(Offset n) {
+    if (_viewOnly) return;
     cursor = Offset(n.dx.clamp(0.0, 1.0), n.dy.clamp(0.0, 1.0));
     _local();
     _rs?.sendMove(Pkt.absMove(cursor.dx, cursor.dy));
   }
 
   void button(int btn, bool down) {
+    if (_viewOnly) return;
     _local();
     if (down) _applyMods(true);
     _rs?.sendInput(Pkt.button(btn, down));
@@ -281,11 +382,13 @@ class SessionController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void wheel(int dy, int dx) {
+    if (_viewOnly) return;
     _local();
     _rs?.sendInput(Pkt.wheel(dy, dx));
   }
 
   void rawKey(int sc, bool down) {
+    if (_viewOnly) return;
     _local();
     _rs?.sendInput(Pkt.key(sc, down));
   }
@@ -318,7 +421,7 @@ class SessionController extends ChangeNotifier with WidgetsBindingObserver {
     void flush() {
       if (buf.isEmpty) return;
       _local();
-      _rs?.sendInput(Pkt.text(buf.toString()));
+      if (!_viewOnly) _rs?.sendInput(Pkt.text(buf.toString()));
       buf.clear();
     }
 
@@ -407,6 +510,7 @@ class SessionController extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
+    toasts.close();
     _retryTimer?.cancel();
     _connSub?.cancel();
     _rs?.close();

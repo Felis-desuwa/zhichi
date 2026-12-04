@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'app_state.dart';
 import 'ui/devices_page.dart';
+import 'ui/files_page.dart';
 import 'ui/me_page.dart';
 
 const accent = Color(0xFF2F6BFF);
@@ -49,12 +50,20 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _tab, children: const [DevicesPage(), MePage()]),
+      body: IndexedStack(index: _tab, children: const [DevicesPage(), FilesPage(), MePage()]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
           const NavigationDestination(icon: Icon(Icons.desktop_windows_outlined), selectedIcon: Icon(Icons.desktop_windows), label: '设备'),
+          NavigationDestination(
+            icon: ListenableBuilder(
+              listenable: app.files,
+              builder: (_, _) => Badge(isLabelVisible: app.files.hasActive, child: const Icon(Icons.folder_outlined)),
+            ),
+            selectedIcon: const Icon(Icons.folder),
+            label: '文件',
+          ),
           NavigationDestination(
             icon: Badge(isLabelVisible: (app.signDaysLeft ?? 99) <= 2, child: const Icon(Icons.person_outline)),
             selectedIcon: const Icon(Icons.person),

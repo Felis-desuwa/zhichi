@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../core/store.dart';
 import 'common.dart';
+import 'file_browser_page.dart';
 
 class DevicePage extends StatelessWidget {
   const DevicePage({super.key, required this.id});
@@ -112,21 +113,45 @@ class DevicePage extends StatelessWidget {
                 },
               ),
             ]),
-            const SectionTitle('更多'),
+            const SectionTitle('文件与电源'),
             GroupCard(children: [
               ListTile(
-                enabled: false,
                 leading: const Icon(Icons.folder_outlined),
                 title: const Text('文件传输'),
-                subtitle: const Text('M3 提供'),
+                subtitle: const Text('浏览电脑上的文件，下载到手机或从手机上传'),
+                trailing: const Icon(Icons.chevron_right),
+                enabled: online,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FileBrowserPage(deviceId: id))),
               ),
-              ListTile(
-                enabled: false,
-                leading: const Icon(Icons.power_settings_new),
-                title: const Text('锁屏 / 重启 / 关机'),
-                subtitle: const Text('M3 提供（需要被控端以系统服务运行）'),
+              _UnlockTile(id: id, online: online),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final (op, icon) in const [('lock', Icons.lock_outline), ('restart', Icons.restart_alt), ('shutdown', Icons.power_settings_new)])
+                    OutlinedButton.icon(
+                      icon: Icon(icon, size: 18),
+                      label: Text(powerLabels[op]!),
+                      onPressed: online ? () => quickPower(context, id, op) : null,
+                    ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.timer_outlined, size: 18),
+                    label: const Text('定时关机'),
+                    onPressed: online
+                        ? () async {
+                            final d = await pickShutdownDelay(context);
+                            if (d != null && d > 0 && context.mounted) quickPower(context, id, 'shutdown', delay: d);
+                          }
+                        : null,
+                  ),
+                  TextButton(onPressed: online ? () => quickPower(context, id, 'cancel') : null, child: const Text('取消定时')),
+                ]),
               ),
             ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: Text('锁屏界面、UAC 弹窗、远程解锁和 Ctrl+Alt+Del 需要电脑上以系统服务运行被控端（zhichi-host -install）。',
+                  style: TextStyle(fontSize: 12, color: cs.outline)),
+            ),
           ]),
         );
       },
@@ -173,5 +198,55 @@ class DevicePage extends StatelessWidget {
           if (context.mounted) Navigator.of(context).pop();
         }
     }
+  }
+}
+
+/// 远程解锁：保存的开机密码 + 立即解锁。
+class _UnlockTile extends StatefulWidget {
+  const _UnlockTile({required this.id, required this.online});
+  final String id;
+  final bool online;
+  @override
+  State<_UnlockTile> createState() => _UnlockTileState();
+}
+
+class _UnlockTileState extends State<_UnlockTile> {
+  bool? _saved;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    final v = await app.store.hasUnlockPassword(widget.id);
+    if (mounted) setState(() => _saved = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: const Icon(Icons.lock_open_outlined),
+      title: const Text('远程解锁'),
+      subtitle: Text(_saved == true ? '开机密码已保存在钥匙串（Face ID 保护）' : '电脑锁屏时帮你输入开机密码'),
+      onTap: () async {
+        final v = await pickOne<String>(context, '远程解锁', [
+          if (widget.online) ('now', '立即解锁', '电脑锁屏时输入开机密码'),
+          ('set', _saved == true ? '修改开机密码' : '设置开机密码', null),
+          if (_saved == true) ('del', '删除保存的密码', null),
+        ], '');
+        if (!context.mounted) return;
+        switch (v) {
+          case 'now':
+            await quickUnlock(context, widget.id);
+          case 'set':
+            await askUnlockPassword(context, widget.id);
+          case 'del':
+            await app.store.setUnlockPassword(widget.id, null);
+        }
+        _check();
+      },
+    );
   }
 }

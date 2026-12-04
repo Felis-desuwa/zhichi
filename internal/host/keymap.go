@@ -1,0 +1,38 @@
+package host
+
+var letterScancodes = [26]uint16{
+	0x1e, 0x30, 0x2e, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32,
+	0x31, 0x18, 0x19, 0x10, 0x13, 0x1f, 0x14, 0x16, 0x2f, 0x11, 0x2d, 0x15, 0x2c,
+}
+
+var plainScancodes = map[rune]uint16{
+	'-': 0x0c, '=': 0x0d, '[': 0x1a, ']': 0x1b, '\\': 0x2b, ';': 0x27, '\'': 0x28,
+	'`': 0x29, ',': 0x33, '.': 0x34, '/': 0x35, ' ': 0x39,
+}
+
+var shiftedScancodes = map[rune]uint16{
+	'!': 0x02, '@': 0x03, '#': 0x04, '$': 0x05, '%': 0x06, '^': 0x07, '&': 0x08, '*': 0x09,
+	'(': 0x0a, ')': 0x0b, '_': 0x0c, '+': 0x0d, '{': 0x1a, '}': 0x1b, '|': 0x2b, ':': 0x27,
+	'"': 0x28, '~': 0x29, '<': 0x33, '>': 0x34, '?': 0x35,
+}
+
+// asciiScancode 返回美式键盘上字符 r 的扫描码和是否需要 Shift。
+func asciiScancode(r rune) (sc uint16, shift, ok bool) {
+	switch {
+	case r >= 'a' && r <= 'z':
+		return letterScancodes[r-'a'], false, true
+	case r >= 'A' && r <= 'Z':
+		return letterScancodes[r-'A'], true, true
+	case r >= '1' && r <= '9':
+		return uint16(0x02 + r - '1'), false, true
+	case r == '0':
+		return 0x0b, false, true
+	}
+	if v, ok := plainScancodes[r]; ok {
+		return v, false, true
+	}
+	if v, ok := shiftedScancodes[r]; ok {
+		return v, true, true
+	}
+	return 0, false, false
+}

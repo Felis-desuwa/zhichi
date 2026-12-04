@@ -2,6 +2,7 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 
+import 'core/file_hub.dart';
 import 'core/provision.dart';
 import 'core/signal.dart';
 import 'core/store.dart';
@@ -9,6 +10,7 @@ import 'core/store.dart';
 class AppState with WidgetsBindingObserver {
   final store = Store();
   late final sig = SignalClient(store);
+  late final files = FileHub(store, sig);
   DateTime? signExpiry;
 
   Future<void> init() async {

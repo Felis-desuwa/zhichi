@@ -59,9 +59,27 @@ func firstLine(s string, err error) string {
 	return s
 }
 
+// PickCapture 决定采集方式：优先 ddagrab（DXGI 桌面复制，帧留在显存，最快）；
+// 虚拟机、没装显卡驱动的电脑建不了 D3D11 设备，自动退回 gdigrab（GDI 截屏，吃 CPU 但到处能用）。
+func PickCapture(ffmpeg, want string) string {
+	if want == "ddagrab" || want == "gdigrab" {
+		return want
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
+		"-f", "lavfi", "-i", "ddagrab=output_idx=0:framerate=10", "-frames:v", "1", "-f", "null", "-")
+	hideWindow(cmd)
+	out, _ := cmd.CombinedOutput()
+	if strings.Contains(string(out), "D3D11") {
+		return "gdigrab"
+	}
+	return "ddagrab" // 其他错误（比如正好锁屏）不代表显卡不能用
+}
+
 // Encoder 是一路编码进程。
 type Encoder struct {
-	cmd    *exec.Cmd
+	proc   proc
 	conn   *net.UDPConn
 	stderr *tail
 	bytes  atomic.Int64
@@ -71,12 +89,20 @@ type Encoder struct {
 
 // EncParams 是可以在会话中途调整的编码参数（改了要重启 ffmpeg）。
 type EncParams struct {
-	FPS  int
-	Kbps int
+	FPS    int
+	Kbps   int
+	Output int // 显示器序号，对应 ddagrab 的 output_idx
 }
 
+// execProc 把 exec.Cmd 包成 proc。
+type execProc struct{ cmd *exec.Cmd }
+
+func (p execProc) Wait() error { return p.cmd.Wait() }
+func (p execProc) Kill() error { return p.cmd.Process.Kill() }
+
 // StartEncoder 启动 ffmpeg，把每个 RTP 包交给 sink（sink 不能持有这块内存）。ffmpeg 意外退出时调用 onExit。
-func StartEncoder(cfg *Config, enc string, p EncParams, sink func([]byte), onExit func(error)) (*Encoder, error) {
+// desktop 是要采集的桌面（Default / Winlogon），只在 agent 模式下生效。
+func StartEncoder(cfg *Config, enc, capture string, p EncParams, rect Rect, desktop string, sink func([]byte), onExit func(error)) (*Encoder, error) {
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		return nil, err
@@ -84,16 +110,26 @@ func StartEncoder(cfg *Config, enc string, p EncParams, sink func([]byte), onExi
 	conn.SetReadBuffer(8 << 20) // 4K 关键帧一次几百个包，缓冲给足避免本机丢包
 	port := conn.LocalAddr().(*net.UDPAddr).Port
 
-	args := ffmpegArgs(cfg, enc, p, port)
-	cmd := exec.Command(cfg.FFmpeg, args...)
-	hideWindow(cmd)
-	e := &Encoder{cmd: cmd, conn: conn, stderr: &tail{max: 4096}, done: make(chan struct{})}
-	cmd.Stderr = e.stderr
-	if err := cmd.Start(); err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("启动 ffmpeg: %w", err)
+	args := ffmpegArgs(cfg, enc, capture, p, rect, port)
+	e := &Encoder{conn: conn, stderr: &tail{max: 4096}, done: make(chan struct{})}
+	if AgentMode && cfg.Source != "test" {
+		pr, err := startOnDesktop(cfg.FFmpeg, args, desktop, e.stderr)
+		if err != nil {
+			conn.Close()
+			return nil, fmt.Errorf("启动 ffmpeg: %w", err)
+		}
+		e.proc = pr
+	} else {
+		cmd := exec.Command(cfg.FFmpeg, args...)
+		hideWindow(cmd)
+		cmd.Stderr = e.stderr
+		if err := cmd.Start(); err != nil {
+			conn.Close()
+			return nil, fmt.Errorf("启动 ffmpeg: %w", err)
+		}
+		e.proc = execProc{cmd}
 	}
-	log.Printf("编码开始: %s %s %dfps %dkbps", enc, cfg.Source, p.FPS, p.Kbps)
+	log.Printf("编码开始: %s %s/%s 屏幕 %d 桌面 %s %dfps %dkbps", enc, cfg.Source, capture, p.Output, desktop, p.FPS, p.Kbps)
 
 	go func() {
 		buf := make([]byte, 1600)
@@ -107,7 +143,7 @@ func StartEncoder(cfg *Config, enc string, p EncParams, sink func([]byte), onExi
 		}
 	}()
 	go func() {
-		err := cmd.Wait()
+		err := e.proc.Wait()
 		select {
 		case <-e.done: // 主动停止
 		default:
@@ -131,14 +167,12 @@ func (e *Encoder) Bytes() int64 { return e.bytes.Load() }
 func (e *Encoder) Stop() {
 	e.once.Do(func() {
 		close(e.done)
-		if e.cmd.Process != nil {
-			e.cmd.Process.Kill()
-		}
+		e.proc.Kill()
 		e.conn.Close()
 	})
 }
 
-func ffmpegArgs(cfg *Config, enc string, p EncParams, port int) []string {
+func ffmpegArgs(cfg *Config, enc, capture string, p EncParams, rect Rect, port int) []string {
 	fps, br := p.FPS, p.Kbps
 	gop := fmt.Sprint(fps * cfg.GOPSeconds)
 	rate := fmt.Sprintf("%dk", br)
@@ -146,11 +180,17 @@ func ffmpegArgs(cfg *Config, enc string, p EncParams, port int) []string {
 	bufsize := fmt.Sprintf("%dk", max(br*2/fps, 200))
 
 	a := []string{"-hide_banner", "-loglevel", "warning", "-nostdin"}
-	if cfg.Source == "test" {
+	switch {
+	case cfg.Source == "test":
 		a = append(a, "-re", "-f", "lavfi", "-i", fmt.Sprintf("testsrc2=size=1920x1080:rate=%d", fps), "-pix_fmt", pixFmtFor(enc))
-	} else {
+	case capture == "gdigrab":
+		a = append(a, "-f", "gdigrab", "-framerate", fmt.Sprint(fps), "-draw_mouse", "1",
+			"-offset_x", fmt.Sprint(rect.Left), "-offset_y", fmt.Sprint(rect.Top),
+			"-video_size", fmt.Sprintf("%dx%d", rect.W(), rect.H()), "-i", "desktop",
+			"-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", pixFmtFor(enc))
+	default:
 		a = append(a, "-f", "lavfi", "-i",
-			fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=1:dup_frames=1", cfg.Output, fps))
+			fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=1:dup_frames=1", p.Output, fps))
 		switch enc {
 		case "libx264":
 			a = append(a, "-vf", "hwdownload,format=bgra,format=yuv420p")

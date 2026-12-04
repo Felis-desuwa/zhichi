@@ -26,6 +26,7 @@ type Config struct {
 	NVENCPreset string `json:"nvenc_preset"` // p1(最快)…p7(最好)
 	Inject      *bool  `json:"inject"`       // 是否注入键鼠，默认 true
 	Notice      *bool  `json:"notice"`       // 被控时屏幕顶部显示提示条，默认 true
+	Capture     string `json:"capture"`      // 采集方式：auto（默认）| ddagrab（显卡）| gdigrab（GDI，没有显卡时用）
 }
 
 func LoadConfig(path string) (*Config, error) {

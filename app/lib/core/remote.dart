@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'auth.dart';
+import 'files.dart';
 import 'input.dart';
 import 'signal.dart';
 
@@ -22,7 +23,7 @@ class NetStats {
   double get e2eMs => rtt / 2 + jitterMs + decodeMs + 5; // 单程网络 + 抖动缓冲 + 解码 + 编码约 5 ms
 }
 
-class RemoteSession {
+class RemoteSession implements FileTransport {
   RemoteSession({
     required this.sig,
     required this.deviceId,
@@ -37,6 +38,9 @@ class RemoteSession {
     required this.onStream,
     required this.onCtl,
     required this.onStats,
+    this.purpose = '',
+    this.onFileText,
+    this.onFileBinary,
   });
 
   final SignalClient sig;
@@ -58,12 +62,18 @@ class RemoteSession {
   final void Function(Map<String, dynamic> m) onCtl;
   final void Function(NetStats s) onStats;
 
+  /// '' = 远程桌面；'file' = 只传文件 / 电源操作，被控端不采集画面。
+  final String purpose;
+  final void Function(Map<String, dynamic> m)? onFileText;
+  final void Function(Uint8List b)? onFileBinary;
+  bool get isFile => purpose == 'file';
+
   int step = -1;
   bool live = false, done = false;
   String sid = '', nonce = '';
   List ice = const [];
   RTCPeerConnection? pc;
-  RTCDataChannel? _input, _move;
+  RTCDataChannel? _input, _move, _file;
   final _pending = <RTCIceCandidate>[];
   bool _remoteSet = false;
   StreamSubscription? _sub;
@@ -117,7 +127,10 @@ class RemoteSession {
     switch (t) {
       case 'challenge':
         nonce = m['nonce'] ?? '';
-        sig.send({'t': 'auth', 'sid': sid, 'proof': await sign(key, ['auth', sid, nonce]), 'fps': fps, 'kbps': kbps});
+        sig.send({
+          't': 'auth', 'sid': sid, 'proof': await sign(key, ['auth', sid, nonce]), 'fps': fps, 'kbps': kbps,
+          if (isFile) 'purpose': 'file',
+        });
       case 'offer':
         final sdp = (m['sdp'] ?? '') as String;
         final fp = fingerprint(sdp);
@@ -183,7 +196,10 @@ class RemoteSession {
       if (ch.label == 'input') {
         _input = ch;
         ch.onDataChannelState = (s) {
-          if (s == RTCDataChannelState.RTCDataChannelOpen) _onInputOpen();
+          if (s == RTCDataChannelState.RTCDataChannelOpen) {
+            _onInputOpen();
+            if (isFile) _goLive();
+          }
           if (s == RTCDataChannelState.RTCDataChannelClosed && live) _dropOnce('数据通道断开');
         };
         ch.onMessage = (msg) {
@@ -203,9 +219,27 @@ class RemoteSession {
             onCtl(m);
           } catch (_) {}
         };
-        if (ch.state == RTCDataChannelState.RTCDataChannelOpen) _onInputOpen();
+        if (ch.state == RTCDataChannelState.RTCDataChannelOpen) {
+          _onInputOpen();
+          if (isFile) _goLive();
+        }
       } else if (ch.label == 'move') {
         _move = ch;
+      } else if (ch.label == 'file') {
+        _file = ch;
+        ch.onMessage = (msg) {
+          if (msg.isBinary) {
+            onFileBinary?.call(msg.binary);
+            return;
+          }
+          try {
+            onFileText?.call(jsonDecode(msg.text) as Map<String, dynamic>);
+          } catch (_) {}
+        };
+        ch.onDataChannelState = (s) {
+          if (s == RTCDataChannelState.RTCDataChannelOpen && isFile) _goLive();
+        };
+        if (ch.state == RTCDataChannelState.RTCDataChannelOpen && isFile) _goLive();
       }
     };
     p.onIceCandidate = (c) {
@@ -220,7 +254,7 @@ class RemoteSession {
         case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
           _advance(5);
           _discTimer?.cancel();
-          _probeFirstFrame();
+          if (!isFile) _probeFirstFrame();
         case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
           // ICE 断了可能几秒内自己恢复；4 秒还没回来就重连
           _discTimer?.cancel();
@@ -250,7 +284,7 @@ class RemoteSession {
 
   void _onInputOpen() {
     _advance(6);
-    _probeFirstFrame();
+    if (!isFile) _probeFirstFrame();
   }
 
   /// 轮询解码帧数判断首帧（各平台 renderer 的首帧回调不一致，统计最可靠）。
@@ -272,6 +306,7 @@ class RemoteSession {
 
   void _goLive() {
     if (live || done) return;
+    if (isFile && (_input?.state != RTCDataChannelState.RTCDataChannelOpen || _file?.state != RTCDataChannelState.RTCDataChannelOpen)) return;
     _advance(6);
     _advance(7);
     live = true;
@@ -295,6 +330,33 @@ class RemoteSession {
   void sendInput(Uint8List b) {
     final ch = _input;
     if (ch != null && ch.state == RTCDataChannelState.RTCDataChannelOpen) ch.send(RTCDataChannelMessage.fromBinary(b));
+  }
+
+  @override
+  bool get fileReady => _file?.state == RTCDataChannelState.RTCDataChannelOpen;
+
+  /// 文件通道当前积压的字节数，上传时据此限速。
+  @override
+  Future<int> fileBuffered() async {
+    final ch = _file;
+    if (ch == null) return 0;
+    try {
+      return await ch.getBufferedAmount();
+    } catch (_) {
+      return ch.bufferedAmount ?? 0;
+    }
+  }
+
+  @override
+  void fileSend(Map<String, dynamic> m) {
+    final ch = _file;
+    if (ch != null && ch.state == RTCDataChannelState.RTCDataChannelOpen) ch.send(RTCDataChannelMessage(jsonEncode(m)));
+  }
+
+  @override
+  Future<void> fileSendBinary(Uint8List b) async {
+    final ch = _file;
+    if (ch != null && ch.state == RTCDataChannelState.RTCDataChannelOpen) await ch.send(RTCDataChannelMessage.fromBinary(b));
   }
 
   /// 鼠标移动走不重传的通道，丢一个无所谓，不会堵住后面的点击。
